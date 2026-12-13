@@ -2169,3 +2169,42 @@ body.map-fs-open {
   background: var(--gvlc-primary);
   transition: width 0.2s ease;
 }
+
+
+/* V8.4.1 Fix: Prevent global input { width: 100% } from squishing town/district checkboxes */
+input[type="checkbox"].loc-town-chk,
+input[type="checkbox"].gvlc-town-chk,
+input[type="checkbox"].v8-dist-chk {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  max-width: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 0 0 16px !important;
+  accent-color: #810055;
+}
+#locTownChips label,
+#gvlcTownChips label,
+#v8CfgDistrictChips label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #1f2937 !important;
+  background: #ffffff !important;
+  border: 1px solid #d1d5db !important;
+  border-radius: 999px !important;
+  white-space: nowrap !important;
+  line-height: 1.2 !important;
+}
+#locTownChips,
+#gvlcTownChips,
+#v8CfgDistrictChips {
+  gap: 6px !important;
+  padding: 2px 0 !important;
+}
