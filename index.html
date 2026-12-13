@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>GVLC Co-Pilot v7.2 (Mobile &amp; Web)</title>
+  <title>GVLC Field Intelligence Engine v8.2 (Mobile &amp; Web)</title>
   <meta name="theme-color" content="#810055" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="GVLC Co-Pilot" />
+  <meta name="apple-mobile-web-app-title" content="GVLC Field Intelligence Engine" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
@@ -19,8 +19,8 @@
       <div class="brand">
         <img src="./icons/icon-192.png" class="brand-logo" alt="Godrej Vishesh Labh Club" />
         <div>
-          <h1>GVLC Co-Pilot</h1>
-          <p id="headerSubtitle">Unified Mobile &amp; Web • v7.2</p>
+          <h1>GVLC Field Intelligence Engine</h1>
+          <p id="headerSubtitle">Unified Mobile &amp; Web • v8.2</p>
         </div>
       </div>
       <div class="header-btns">
@@ -34,8 +34,9 @@
           <option value="ta">தமிழ்</option>
           <option value="te">తెలుగు</option>
         </select>
-        <button id="syncHubToggleBtn" class="icon-btn" title="Data Hub, Personal Meet, Redemptions &amp; QR Sync">🔄</button>
-        <button id="masterToggleBtn" class="icon-btn" title="Detailed Sales Report (Local Master DB)">📊</button>
+        <button id="v8TopMicroMarketsBtn" class="icon-btn" title="Micro-Market Analytics &amp; PDF Forecast">🗺️</button>
+        <button id="syncHubToggleBtn" class="icon-btn" title="Unified Data Module (All 7 Reports &amp; Sync)" style="width:auto; padding:0 8px; font-size:12px; font-weight:700;">📂 Data</button>
+        <button id="masterToggleBtn" class="icon-btn hidden" title="Detailed Sales Report (Local Master DB)">📊</button>
         <button id="settingsToggleBtn" class="icon-btn" title="Settings &amp; Personal Branding">⚙️</button>
       </div>
     </header>
@@ -58,33 +59,58 @@
     <!-- V7.0 DATA, REDEMPTIONS, PERSONAL MEET & QR P2P SYNC HUB DRAWER -->
     <section id="syncHubPanel" class="drawer-panel hidden">
       <div class="drawer-header">
-        <div class="drawer-title">🔄 v7.2 Data Hub &amp; QR Device Sync</div>
+        <div class="drawer-title">📂 v8.2 Unified Data Module (All 7 Reports)</div>
         <button class="btn btn-secondary btn-xs close-drawer-btn" data-target="syncHubPanel">✕</button>
       </div>
 
-      <!-- 1. QR P2P SYNC (DESKTOP -> MOBILE) -->
+      <!-- 0. V8.1 UNIFIED 6-REPORT UPLOAD CHECKLIST -->
       <div class="v7-hub-card">
-        <div class="small-label">📱 1-Tap Full Sync (Desktop → Mobile • Zero Cloud)</div>
+        <div class="small-label" style="margin-bottom:6px;">✅ Master Data Upload Checklist (All Modules Auto-Sync)</div>
+        <div id="v8DataChecklist" style="display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkDsr" disabled /> <span>Detailed Sales Report (DSR)</span></label>
+            <label for="masterFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkSales" disabled /> <span>6-Mo Scan Sales Report</span></label>
+            <label for="locatorFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkPm" disabled /> <span>Personal Meet Report (90d)</span></label>
+            <label for="v7PmMultiInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkRed" disabled /> <span>Redemption Report</span></label>
+            <label for="v7RedemptionFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkExp" disabled /> <span>Point Expiry Report</span></label>
+            <label for="expiryFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkPenny" disabled /> <span>Penny Drop / PI Report</span></label>
+            <label for="pennyFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkPrimary" disabled /> <span>Primary Sales (Micro-Market)</span></label>
+            <label for="v8PrimaryFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
+            <input type="file" id="v8PrimaryFileInput" accept=".xlsx,.csv" class="hidden" />
+          </div>
+        </div>
+        <div id="v8ChecklistSummary" class="muted-note" style="margin-top:6px;">0 / 7 reports loaded. Upload files here—no space used inside individual tabs.</div>
+      </div>
+
+      <!-- 1. V8.0 PRIMARY SNAPSHOT SYNC (ALL 6 DATASETS • ZERO CLOUD) -->
+      <div class="v7-hub-card">
+        <div class="small-label">📦 1-File Full Sync (.gvlc.gz • All 7 Reports • Zero Cloud)</div>
+        <div id="v8FreshnessWatermark" class="master-status" style="margin:5px 0 7px; font-size:11.5px;">📅 Scan Data: Checking local database...</div>
         <div class="input-actions" style="margin-top:4px;">
-          <button type="button" id="v7QrSendBtn" class="btn btn-primary btn-sm">📤 Show Desktop QR</button>
-          <button type="button" id="v7QrCamScanBtn" class="btn btn-plum-soft btn-sm">📷 Scan QR</button>
-        </div>
-        <div class="v7-qr-box">
-          <canvas id="v7QrCanvas" class="v7-qr-canvas hidden"></canvas>
-          <div id="v7QrCodeDisplay" style="font-size:12px;"></div>
-          <video id="v7QrVideo" class="hidden" style="width:220px; border-radius:8px;" playsinline></video>
-        </div>
-        <div class="lookup-row" style="margin-top:6px;">
-          <input type="text" id="v7QrCodeInput" placeholder="Mobile: Enter Sync Code (e.g. GVLC-XXXX)" />
-          <button type="button" id="v7QrConnectBtn" class="btn btn-whatsapp btn-sm">📥 Sync</button>
-        </div>
-        <div class="v7-sync-prog-track"><div id="v7SyncProgFill" class="v7-sync-prog-fill"></div></div>
-        <div id="v7SyncStatusText" class="muted-note">Uploads on Desktop auto-pre-aggregate 1.91L+ scan rows into fast carpenter cards.</div>
-        <div class="input-actions" style="margin-top:7px;">
-          <button type="button" id="v7ExportGzBtn" class="btn btn-secondary btn-xs">⬇️ Export .gvlc.gz</button>
-          <label for="v7ImportGzInput" class="btn btn-secondary btn-xs" style="margin:0;">⬆️ Import .gvlc.gz</label>
+          <button type="button" id="v7ExportGzBtn" class="btn btn-primary btn-sm">⬇️ Export .gvlc.gz (Desktop)</button>
+          <label for="v7ImportGzInput" class="btn btn-whatsapp btn-sm" style="margin:0;">⬆️ Import .gvlc.gz (Mobile)</label>
           <input type="file" id="v7ImportGzInput" accept=".gz,.json" class="hidden" />
         </div>
+        <div class="v7-sync-prog-track"><div id="v7SyncProgFill" class="v7-sync-prog-fill"></div></div>
+        <div id="v7SyncStatusText" class="muted-note">Bundles DSR, 6-Mo Scan Sales, Personal Meets, Redemptions, Penny Drop &amp; Point Expiry into 1 lightweight file (1–3 MB).</div>
       </div>
 
       <!-- 2. QUARTERLY / 3-SLOT PERSONAL MEET REPORTS -->
@@ -112,6 +138,9 @@
         </div>
         <div class="input-actions" style="margin-top:6px;">
           <button type="button" id="v7OpenNeverRedeemedBtn" class="btn btn-secondary btn-xs" style="flex:1;">🎯 First-Redemption Rescue (≥2.5k Pts): 0</button>
+        </div>
+        <div class="input-actions" style="margin-top:6px;">
+          <button type="button" id="v8OpenMicroMarketsBtn" class="btn btn-primary btn-xs" style="flex:1;">🗺️ Micro-Market Analytics &amp; Executive PDF</button>
         </div>
       </div>
     </section>
@@ -172,7 +201,7 @@
         <button id="saveSettingsBtn" class="btn btn-primary">💾 Save Settings</button>
         <button id="resetDailyCounterBtn" class="btn btn-secondary">↺ Reset Today's Count</button>
       </div>
-      <small class="muted-note" id="offlineBadge">✅ v7.2 100% Offline Suite — Zero External CDNs, Zero Paid/AI APIs, Local IndexedDB Storage.</small>
+      <small class="muted-note" id="offlineBadge">✅ v8.2 100% Offline Suite — Zero External CDNs, Zero Paid/AI APIs, Local IndexedDB Storage.</small>
     </section>
 
     <div class="workspace-body">
@@ -566,7 +595,7 @@
             </div>
             <div id="pennyStatusBox" class="master-status" style="margin-bottom:8px;">No Penny Drop Excel uploaded yet.</div>
             <div class="input-actions" style="margin-bottom:4px;">
-              <label for="pennyFileInput" class="btn btn-primary btn-sm" style="flex:1;">📁 Upload Penny Drop Excel (.xlsx / .csv)</label>
+              <label for="pennyFileInput" class="btn btn-primary btn-sm hidden" style="flex:1;">📁 Upload Penny Drop Excel (.xlsx / .csv)</label>
               <input type="file" id="pennyFileInput" accept=".xlsx,.csv" class="hidden" />
             </div>
             <small class="muted-note">Auto-reads: Name, Mobile, GVLC ID &amp; Date of Penny Drop.</small>
@@ -612,7 +641,7 @@
             </div>
           </div>
           <div class="input-actions" style="margin-bottom:4px;">
-            <label for="expiryFileInput" class="btn btn-primary btn-sm" style="flex:1;">📁 Upload Point Expiry Excel (.xlsx / .csv)</label>
+            <label for="expiryFileInput" class="btn btn-primary btn-sm hidden" style="flex:1;">📁 Upload Point Expiry Excel (.xlsx / .csv)</label>
             <input type="file" id="expiryFileInput" accept=".xlsx,.csv" class="hidden" />
           </div>
           <small class="muted-note">Auto-reads Name, GVLC ID, Current Balance &amp; Expiring Points. Mobile auto-pulled from Detailed Sales Report.</small>
@@ -640,6 +669,29 @@
         </div>
 
         <div id="expirySearchWrap" class="library-search-wrap hidden">
+          <div class="map-grid" style="margin:6px 0;">
+            <label>Sort By
+              <select id="v8ExpirySortSel">
+                <option value="exp_desc" selected>Expiring Points (High → Low)</option>
+                <option value="bal_desc">Available Balance (High → Low)</option>
+                <option value="default">Upload Order</option>
+              </select>
+            </label>
+            <label>Min Available Balance
+              <select id="v8ExpiryBalSel">
+                <option value="0" selected>All Balances</option>
+                <option value="2500">≥ 2,500 Pts</option>
+                <option value="5000">≥ 5,000 Pts</option>
+                <option value="10000">≥ 10,000 Pts</option>
+              </select>
+            </label>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; font-size:11.5px;">
+            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="plat" checked />Platinum</label>
+            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="gold" checked />Gold</label>
+            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="silv" checked />Silver</label>
+            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="other" checked />Other</label>
+          </div>
           <input type="text" id="expirySearchInput" placeholder="Filter by Name, GVLC ID, or Mobile..." />
         </div>
         <div id="expiryQueueContainer" class="queue-list"></div>
@@ -902,7 +954,7 @@
             Upload your GVLC Sales Report (.xlsx / .csv) with Lattitude &amp; Longitude.
           </div>
           <div class="input-actions" style="margin-bottom:4px;">
-            <label for="locatorFileInput" class="btn btn-primary btn-sm" style="flex:1;">📁 Upload GVLC Sales Report (.xlsx / .csv)</label>
+            <label for="locatorFileInput" class="btn btn-primary btn-sm hidden" style="flex:1;">📁 Upload GVLC Sales Report (.xlsx / .csv)</label>
             <input type="file" id="locatorFileInput" accept=".xlsx,.csv" class="hidden" />
           </div>
           <small class="muted-note">100% offline Haversine GPS math. Also powers Product Segment &amp; Radius targeting inside Promotions &amp; NPI Launch.</small>
@@ -1025,7 +1077,7 @@
     </div>
 
     <!-- BRAND SIGNATURE STRIP -->
-    <div class="brand-credit" id="footerBrandText">Crafted by Akshay Shringi • Designed in Ahmedabad • GVLC Co-Pilot v7.2</div>
+    <div class="brand-credit" id="footerBrandText">Crafted by Akshay Shringi • Designed in Ahmedabad • GVLC Field Intelligence Engine v8.2</div>
 
     <!-- UNIFIED 6-TAB NAVIGATION (Bottom Bar on Mobile, Left Sidebar on Desktop >=900px) -->
     <nav class="bottom-nav">
@@ -1074,6 +1126,7 @@
   <script src="./engagement.js"></script>
   <script src="./map-view.js"></script>
   <script src="./v7-intelligence.js"></script>
+  <script src="./v8-micromarkets.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

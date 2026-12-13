@@ -1,4 +1,4 @@
-// GVLC Co-Pilot v7.2 Unified Mobile & Desktop PWA — 100% Offline, Zero External CDNs/APIs
+// GVLC Field Intelligence Engine v8.2 Unified Mobile & Desktop PWA — 100% Offline, Zero External CDNs/APIs
 // Features: Query & Script Library, Promotions & NPI Launch (Photo/PDF + DSR Targeting + 50/Day Safe-Send),
 // Point Expiry, e-KYC Priority Filter & Sorter, CCRP/GVLC Meets, Interactive GPS Locator Map & Multi-Segment Filters.
 
@@ -493,7 +493,7 @@ function applyBrandFooter() {
   if (brandProfile.cityBadge && brandProfile.cityBadge.trim()) {
     parts.push(brandProfile.cityBadge.trim());
   }
-  parts.push("GVLC Co-Pilot v7.2");
+  parts.push("GVLC Field Intelligence Engine v8.2");
   footerBrandText.textContent = parts.join(" • ");
 }
 
@@ -687,14 +687,14 @@ pwaInstallBtn.addEventListener("click", async () => {
   const choice = await deferredInstallPrompt.userChoice;
   if (choice && choice.outcome === "accepted") {
     pwaInstallBtn.classList.add("hidden");
-    showToast("Installing GVLC Co-Pilot v7.2...");
+    showToast("Installing GVLC Field Intelligence Engine v8.2...");
   }
   deferredInstallPrompt = null;
 });
 
 window.addEventListener("appinstalled", () => {
   pwaInstallBtn.classList.add("hidden");
-  showToast("GVLC Co-Pilot v7.2 installed!");
+  showToast("GVLC Field Intelligence Engine v8.2 installed!");
 });
 
 // ==================== 7-LANGUAGE SWITCHER ====================
@@ -854,6 +854,7 @@ async function initUI() {
       const flagTxt = scanInfo && scanInfo.suspiciousCount ? ` • 🚩 ${scanInfo.suspiciousCount} Audit Flags` : "";
       locatorFileStatus.textContent = `✅ ${scanProfiles.length.toLocaleString("en-IN")} pre-aggregated carpenter profiles${rawTxt}${riskTxt}${flagTxt}`;
       populateLocatorFilters(locatorRecords);
+    if (typeof V7Intelligence !== "undefined" && V7Intelligence.renderSyncHubStatus) await V7Intelligence.renderSyncHubStatus();
       return;
     }
     const savedLoc = await MasterDB.getLocatorRecords();
@@ -877,6 +878,7 @@ async function initUI() {
   window.onV7DataReloaded = async () => {
     visitHistoryCache = await MasterDB.getAllVisitsMap();
     await refreshMasterStatusUI();
+    if (typeof V7Intelligence !== "undefined" && V7Intelligence.renderSyncHubStatus) await V7Intelligence.renderSyncHubStatus();
     await loadEkycFromMasterDB();
     await loadLocatorDataFromDB();
     await refreshPromoNpiDsrOptions();
@@ -1219,10 +1221,17 @@ masterFileInput.addEventListener("change", async (e) => {
     fillSelectOptions(mapMasterPointsEarned, parsed.headers, detected.pointsEarned);
     if (mapMasterBank) fillSelectOptions(mapMasterBank, parsed.headers, detected.bankStatus);
     if (mapMasterFirstLogin) fillSelectOptions(mapMasterFirstLogin, parsed.headers, detected.firstLoginDate);
-    masterStatusBox.textContent = `Found ${parsed.rows.length.toLocaleString("en-IN")} rows in ${file.name}. Confirm columns below:`;
-    masterMapperBox.classList.remove("hidden");
+    masterStatusBox.textContent = `Found ${parsed.rows.length.toLocaleString("en-IN")} rows in ${file.name}. Saving...`;
+    if (detected.mobile || detected.gvlcId) {
+      if (typeof showToast === "function") showToast(`⏳ Saving ${parsed.rows.length.toLocaleString("en-IN")} DSR accounts...`);
+      confirmMasterImportBtn.click();
+    } else {
+      masterPanel.classList.remove("hidden");
+      masterMapperBox.classList.remove("hidden");
+    }
   } catch (err) {
     masterStatusBox.textContent = `❌ Error: ${err.message}`;
+    if (typeof showToast === "function") showToast(`DSR Error: ${err.message}`);
   }
 });
 
@@ -2472,11 +2481,24 @@ function renderExpiryQueue(filterText) {
   updateTallyUI("expiry", total, sentCount);
 
   const f = tallyFilterState.expiry;
+  const sortSel = document.getElementById("v8ExpirySortSel");
+  const balSel = document.getElementById("v8ExpiryBalSel");
+  const tierChks = Array.from(document.querySelectorAll(".v8-exp-tier-chk:checked")).map((c) => c.value);
+  const minBal = balSel ? Number(balSel.value || 0) : 0;
+
+  const parseNum = (v) => Number(String(v || "0").replace(/[^0-9.]/g, "")) || 0;
+
   const filtered = pointExpiryItems.filter((item) => {
     const tk = item.gvlcId || item.mobile || item.name;
     const isSent = Boolean(sentTracker.expiry && sentTracker.expiry[tk]);
     if (f === "pending" && isSent) return false;
     if (f === "sent" && !isSent) return false;
+    if (minBal > 0 && parseNum(item.currentPoints) < minBal) return false;
+    if (tierChks.length > 0 && tierChks.length < 4) {
+      const t = String(item.memberType || item.tier || "").toLowerCase();
+      const hit = tierChks.some((tc) => (tc === "other" ? (!t.includes("plat") && !t.includes("gold") && !t.includes("silv")) : t.includes(tc)));
+      if (!hit) return false;
+    }
     if (!q) return true;
     return (
       (item.name && item.name.toLowerCase().includes(q)) ||
@@ -2484,6 +2506,13 @@ function renderExpiryQueue(filterText) {
       (item.gvlcId && item.gvlcId.toLowerCase().includes(q))
     );
   });
+
+  const sortMode = sortSel ? sortSel.value : "exp_desc";
+  if (sortMode === "exp_desc") {
+    filtered.sort((a, b) => parseNum(b.expiringPoints) - parseNum(a.expiringPoints));
+  } else if (sortMode === "bal_desc") {
+    filtered.sort((a, b) => parseNum(b.currentPoints) - parseNum(a.currentPoints));
+  }
 
   if (!filtered.length) {
     if (total > 0) expiryQueueContainer.innerHTML = `<div class="muted-note" style="text-align:center; padding:12px;">No matching Point Expiry records.</div>`;
@@ -3409,3 +3438,18 @@ locExportBtn.addEventListener("click", () => {
 });
 
 initUI();
+
+// V8.0 Expiry Filter Listeners
+["v8ExpirySortSel", "v8ExpiryBalSel"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("change", () => {
+    const s = document.getElementById("expirySearchInput");
+    renderExpiryQueue(s ? s.value : "");
+  });
+});
+document.querySelectorAll(".v8-exp-tier-chk").forEach((chk) => {
+  chk.addEventListener("change", () => {
+    const s = document.getElementById("expirySearchInput");
+    renderExpiryQueue(s ? s.value : "");
+  });
+});

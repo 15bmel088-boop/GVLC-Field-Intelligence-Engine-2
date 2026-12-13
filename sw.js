@@ -1,4 +1,4 @@
-const CACHE_NAME = "gvlc-copilot-v7-2";
+const CACHE_NAME = "gvlc-field-intelligence-v8-2-3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const ASSETS = [
   "./locator.js",
   "./map-view.js",
   "./v7-intelligence.js",
+  "./v8-micromarkets.js",
   "./quick-add.js",
   "./engagement.js",
   "./app.js",

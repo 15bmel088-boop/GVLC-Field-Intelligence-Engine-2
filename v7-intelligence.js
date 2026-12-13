@@ -1209,14 +1209,18 @@ const GVLCv7 = (() => {
     const personalMeets = await MasterDB.getAllPersonalMeets();
     const redemptions = await MasterDB.getAllRedemptions();
     const pennyDropMeta = await MasterDB.getPennyDropList();
+    const pointExpiryMeta = await MasterDB.getPointExpiryList();
+    const primarySalesMeta = (typeof V8MicroMarkets !== "undefined") ? await V8MicroMarkets.getPrimarySalesData() : null;
     const meta = {
       masterInfo: await MasterDB.getMasterInfo(),
       scanInfo: await MasterDB.getScanProfilesInfo(),
       pmSlots: await MasterDB.getPersonalMeetSlotsMeta(),
       redInfo: await MasterDB.getRedemptionsInfo(),
-      pennyDropMeta
+      pennyDropMeta,
+      pointExpiryMeta,
+      primarySalesMeta
     };
-    return { version: "7.2", exportedAt: Date.now(), meta, members, scanProfiles, personalMeets, redemptions };
+    return { version: "8.2", exportedAt: Date.now(), meta, members, scanProfiles, personalMeets, redemptions };
   }
 
   async function applyFullSyncSnapshot(snap, onProgress) {
@@ -1246,6 +1250,12 @@ const GVLCv7 = (() => {
       if (snap.meta.redInfo) await MasterDB.putMeta("redemptions_info", snap.meta.redInfo);
       if (snap.meta.pennyDropMeta && Array.isArray(snap.meta.pennyDropMeta.items)) {
         await MasterDB.savePennyDropList(snap.meta.pennyDropMeta.items, snap.meta.pennyDropMeta.fileName || "Synced Penny Drop");
+      }
+      if (snap.meta.pointExpiryMeta && Array.isArray(snap.meta.pointExpiryMeta.items)) {
+        await MasterDB.savePointExpiryList(snap.meta.pointExpiryMeta.items, snap.meta.pointExpiryMeta.fileName || "Synced Point Expiry");
+      }
+      if (snap.meta.primarySalesMeta && typeof V8MicroMarkets !== "undefined") {
+        await V8MicroMarkets.savePrimarySalesData(snap.meta.primarySalesMeta);
       }
     }
     await refreshAllCachesAndUI();
@@ -1616,6 +1626,42 @@ const GVLCv7 = (() => {
       const ar = (scanInfo && scanInfo.atRiskCount) || 0;
       atRiskBtn.textContent = `⚠️ At-Risk High-Value (>45d): ${ar}`;
     }
+    const wmEl = document.getElementById("v8FreshnessWatermark");
+    if (wmEl) {
+      const expMeta = await MasterDB.getPointExpiryList();
+      const expCnt = (expMeta && Array.isArray(expMeta.items)) ? expMeta.items.length : 0;
+      const dateSpan = (scanInfo && scanInfo.earliestScanDateStr && scanInfo.latestScanDateStr)
+        ? `${scanInfo.earliestScanDateStr} → ${scanInfo.latestScanDateStr}`
+        : ((scanInfo && scanInfo.latestScanDateStr) ? `Up to ${scanInfo.latestScanDateStr}` : "No Scan Sales loaded");
+      wmEl.innerHTML = `📅 <strong>Scan Data:</strong> ${escapeHtml(dateSpan)} • ⏳ <strong>Expiry:</strong> ${expCnt.toLocaleString("en-IN")} accts`;
+    }
+    // V8.1: Update Unified 6-Report Checklist Checkboxes
+    const masterInfo = await MasterDB.getMasterInfo();
+    const pennyMeta = await MasterDB.getPennyDropList();
+    const expMeta2 = await MasterDB.getPointExpiryList();
+    const pmSlots2 = await MasterDB.getPersonalMeetSlotsMeta();
+    const redInfo2 = await MasterDB.getRedemptionsInfo();
+
+    const flags = {
+      v8ChkDsr: Boolean(masterInfo && masterInfo.count > 0),
+      v8ChkSales: Boolean(scanInfo && scanInfo.profileCount > 0),
+      v8ChkPm: Boolean(pmSlots2 && Object.values(pmSlots2).some((s) => s && ((s.rowCount || s.count || 0) > 0))),
+      v8ChkRed: Boolean(redInfo2 && redInfo2.count > 0),
+      v8ChkExp: Boolean(expMeta2 && Array.isArray(expMeta2.items) && expMeta2.items.length > 0),
+      v8ChkPenny: Boolean(pennyMeta && Array.isArray(pennyMeta.items) && pennyMeta.items.length > 0),
+      v8ChkPrimary: Boolean(typeof V8MicroMarkets !== "undefined" && (await V8MicroMarkets.getPrimarySalesData())?.rowCount > 0)
+    };
+    let filledCnt = 0;
+    Object.entries(flags).forEach(([id, ok]) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = ok;
+      if (ok) filledCnt++;
+    });
+    const chkSum = document.getElementById("v8ChecklistSummary");
+    if (chkSum) {
+      chkSum.innerHTML = `<strong>${filledCnt} / 7</strong> reports loaded${filledCnt === 7 ? " ✅ All datasets ready!" : " • Upload remaining files above."}`;
+    }
+
     const nrBtn = document.getElementById("v7OpenNeverRedeemedBtn");
     if (nrBtn) {
       const nrList = await computeFirstRedemptionRescue(2500);
@@ -1698,6 +1744,26 @@ const GVLCv7 = (() => {
     if (atRiskBtn) atRiskBtn.addEventListener("click", openAtRiskModal);
     const nrBtn = document.getElementById("v7OpenNeverRedeemedBtn");
     if (nrBtn) nrBtn.addEventListener("click", () => openNeverRedeemedModal());
+    const mmBtn = document.getElementById("v8OpenMicroMarketsBtn");
+    if (mmBtn) mmBtn.addEventListener("click", () => { if (typeof V8MicroMarkets !== "undefined") V8MicroMarkets.openMicroMarketModal(); });
+    const mmTopBtn = document.getElementById("v8TopMicroMarketsBtn");
+    if (mmTopBtn) mmTopBtn.addEventListener("click", () => { if (typeof V8MicroMarkets !== "undefined") V8MicroMarkets.openMicroMarketModal(); });
+    const primInput = document.getElementById("v8PrimaryFileInput");
+    if (primInput) {
+      primInput.addEventListener("change", async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        primInput.value = "";
+        try {
+          showToast(`⏳ Reading Primary Sales (${f.name})...`);
+          const res = await V8MicroMarkets.parseAndSavePrimaryFile(f);
+          showToast(`✅ Primary Sales loaded: ₹${res.totalBsLakhs.toLocaleString("en-IN")} L across ${Object.keys(res.byCluster).length} clusters!`);
+          await renderSyncHubStatus();
+        } catch (err) {
+          showToast(`Primary Upload Error: ${err.message}`);
+        }
+      });
+    }
 
     // QR P2P Sync Buttons
     const startSendBtn = document.getElementById("v7QrSendBtn");

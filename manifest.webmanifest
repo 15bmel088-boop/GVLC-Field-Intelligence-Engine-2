@@ -1,6 +1,6 @@
 {
-  "name": "GVLC Co-Pilot v7.2",
-  "short_name": "GVLC Co-Pilot",
+  "name": "GVLC Field Intelligence Engine v8.2",
+  "short_name": "GVLC Engine",
   "description": "Unified Mobile & Web Offline Suite for Godrej Vishesh Labh Club: Query & Scripts, Promotions & NPI Launch (Photo/PDF + DSR Targeting + 50/Day Safe-Send), Point Expiry, e-KYC Priority, CCRP/GVLC Meets & Interactive GPS Locator Map.",
   "start_url": "./index.html",
   "scope": "./",

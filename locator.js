@@ -778,6 +778,15 @@ const GVLCLocator = (() => {
   const AUTH_SINGLE_SPOT_PCT = 80;
   const AUTH_SAME_DAY_JUMP_KM = 100;
 
+  // V8.2 Option B: Strict Gujarat GPS Boundary (2 buckets: Inside Gujarat vs Outside Gujarat)
+  function isInsideGujaratGps(lat, lng) {
+    if (lat === null || lng === null || (lat === 0 && lng === 0)) return false;
+    if (lat < 20.05 || lat > 24.72 || lng < 68.10 || lng > 74.48) return false;
+    // Exclude NW Rajasthan border (Barmer, Jalore, Sanchore)
+    if (lat > 24.55 && lng < 71.95) return false;
+    return true;
+  }
+
   function aggregateScanProfiles(rawRows, colMap, masterLookup = null) {
     const groups = new Map();
     let globalMaxScanMs = 0;
@@ -816,7 +825,13 @@ const GVLCLocator = (() => {
           firstScanDateStr: "",
           lastScanDateMs: null,
           lastScanDateStr: "",
-          segMap: new Map(),      // segment -> { scans, mrp, points, skus: Map(sku -> count) }
+          segMap: new Map(),      // ALL scans: segment -> { scans, mrp, points, skus: Map(sku -> count) }
+          gjTotalScans: 0,        // Exact Inside-Gujarat scans
+          gjTotalSellingPrice: 0, // Exact Inside-Gujarat MRP
+          gjTotalPointsAwarded: 0,
+          gjSegMap: new Map(),    // Exact Inside-Gujarat segment & SKU breakdown
+          outTotalScans: 0,       // Outside-Gujarat scans (Rajasthan, UP, Bihar, etc.)
+          outTotalSellingPrice: 0,
           pinMap: new Map(),      // "lat4,lng4" -> { lat, lng, count, lastDateMs, lastDateStr }
           dayCoords: new Map()    // dayKey -> [{lat, lng}]
         };
@@ -842,9 +857,22 @@ const GVLCLocator = (() => {
       const seg = colMap.productSegment ? String(r[colMap.productSegment] || "").trim() : "";
       const sku = colMap.productCode ? String(r[colMap.productCode] || "").trim() : "";
 
+      const rowLat = colMap.latitude ? parseCoord(r[colMap.latitude], -90, 90) : null;
+      const rowLng = colMap.longitude ? parseCoord(r[colMap.longitude], -180, 180) : null;
+      const inGujaratRow = isInsideGujaratGps(rowLat, rowLng);
+
       g.totalScans += 1;
       g.totalSellingPrice += sp;
       g.totalPointsAwarded += pts;
+
+      if (inGujaratRow) {
+        g.gjTotalScans += 1;
+        g.gjTotalSellingPrice += sp;
+        g.gjTotalPointsAwarded += pts;
+      } else {
+        g.outTotalScans += 1;
+        g.outTotalSellingPrice += sp;
+      }
 
       if (seg) {
         let sObj = g.segMap.get(seg);
@@ -856,6 +884,18 @@ const GVLCLocator = (() => {
         sObj.mrp += sp;
         sObj.points += pts;
         if (sku) sObj.skus.set(sku, (sObj.skus.get(sku) || 0) + 1);
+
+        if (inGujaratRow) {
+          let gObj = g.gjSegMap.get(seg);
+          if (!gObj) {
+            gObj = { segment: seg, scans: 0, mrp: 0, points: 0, skus: new Map() };
+            g.gjSegMap.set(seg, gObj);
+          }
+          gObj.scans += 1;
+          gObj.mrp += sp;
+          gObj.points += pts;
+          if (sku) gObj.skus.set(sku, (gObj.skus.get(sku) || 0) + 1);
+        }
 
         if (isKitchenOrFurnitureSegment(seg)) {
           g.kitchenFurnitureValue += sp;
@@ -1040,6 +1080,24 @@ const GVLCLocator = (() => {
         productSegments: segmentBreakdown.map((s) => s.segment).sort().join(", "),
         segmentsArr: segmentBreakdown.map((s) => s.segment),
         segmentBreakdown,
+        gjExactTracked: true,
+        gjTotalScans: g.gjTotalScans,
+        gjTotalSellingPrice: Number(g.gjTotalSellingPrice.toFixed(2)),
+        gjTotalPointsAwarded: Number(g.gjTotalPointsAwarded.toFixed(2)),
+        gjSegmentBreakdown: Array.from(g.gjSegMap.values())
+          .map((s) => ({
+            segment: s.segment,
+            scans: s.scans,
+            mrp: Math.round(s.mrp),
+            points: Math.round(s.points),
+            topSkus: Array.from(s.skus.entries())
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 10)
+              .map(([code, cnt]) => ({ code, count: cnt }))
+          }))
+          .sort((a, b) => b.mrp - a.mrp),
+        outTotalScans: g.outTotalScans,
+        outTotalSellingPrice: Number(g.outTotalSellingPrice.toFixed(2)),
         groupedPins: compactPins,
         singleSpotPct,
         maxSameDayJumpKm,
