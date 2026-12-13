@@ -311,7 +311,33 @@ const EngagementModule = (() => {
     document.getElementById("gvlcMapLinkInput").value = gvlcState.form.mapLink || "";
   }
 
+
+  function initClusterTownUI() {
+    const sel = document.getElementById("gvlcClusterSelect");
+    const wrap = document.getElementById("gvlcTownWrap");
+    const chips = document.getElementById("gvlcTownChips");
+    if (!sel || typeof V8MicroMarkets === "undefined") return;
+    const zones = V8MicroMarkets.loadZones();
+    const prevVal = sel.value;
+    sel.innerHTML = `<option value="">-- Use Lat/Lng &amp; Radius (Default) --</option>` +
+      zones.map((z) => `<option value="${z.id}" ${z.id === prevVal ? "selected" : ""}>📍 ${z.name}</option>`).join("");
+
+    const renderTowns = () => {
+      const z = zones.find((x) => x.id === sel.value);
+      if (!z) { wrap.classList.add("hidden"); chips.innerHTML = ""; return; }
+      wrap.classList.remove("hidden");
+      const towns = (z.majorTowns && z.majorTowns.length) ? z.majorTowns : (z.districts || []).slice(0, 12);
+      chips.innerHTML = towns.map((t) => `<label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; background:#fff; border:1px solid #d1d5db; padding:2px 7px; border-radius:99px; cursor:pointer;"><input type="checkbox" class="gvlc-town-chk" value="${String(t).toLowerCase()}" checked />${t}</label>`).join("");
+    };
+    sel.onchange = renderTowns;
+    const allBtn = document.getElementById("gvlcTownAllBtn");
+    const clrBtn = document.getElementById("gvlcTownClearBtn");
+    if (allBtn) allBtn.onclick = () => chips.querySelectorAll(".gvlc-town-chk").forEach((c) => c.checked = true);
+    if (clrBtn) clrBtn.onclick = () => chips.querySelectorAll(".gvlc-town-chk").forEach((c) => c.checked = false);
+  }
+
   function refreshCityDropdown(records) {
+    initClusterTownUI();
     cityCentroids = GVLCLocator.getCityCentroids(records || []);
     const sel = document.getElementById("gvlcCitySelect");
     const prev = sel.value || gvlcState.form.city || "";
@@ -355,8 +381,9 @@ const EngagementModule = (() => {
       }
     }
 
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || (lat === 0 && lng === 0)) {
-      showToast("Select a City or enter valid Meet Lat/Long (or tap 🛰️ GPS).");
+    const _cid = document.getElementById("gvlcClusterSelect")?.value || "";
+    if (!_cid && (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || (lat === 0 && lng === 0))) {
+      showToast("Select a Cluster, a City, or enter valid Meet Lat/Long (or tap 🛰️ GPS).");
       return;
     }
 
@@ -369,7 +396,19 @@ const EngagementModule = (() => {
     }
 
     const masterLookup = await MasterDB.getAllMembersLookup();
-    const ranked = GVLCLocator.rankMembersForGvlcMeet(locatorRecords, lat, lng, radiusKm, masterLookup);
+    const clusterSel = document.getElementById("gvlcClusterSelect");
+    const activeClusterId = clusterSel ? clusterSel.value : "";
+    const selectedTowns = Array.from(document.querySelectorAll(".gvlc-town-chk:checked")).map((c) => c.value);
+    let sourceRecords = locatorRecords;
+    let searchLat = lat, searchLng = lng, searchRadius = radiusKm;
+    if (activeClusterId && typeof V8MicroMarkets !== "undefined") {
+      sourceRecords = locatorRecords.filter((r) => V8MicroMarkets.matchesClusterAndTowns(r, activeClusterId, selectedTowns));
+      const hub = V8MicroMarkets.getZoneHub(activeClusterId);
+      searchLat = hub.lat;
+      searchLng = hub.lng;
+      searchRadius = 500;
+    }
+    const ranked = GVLCLocator.rankMembersForGvlcMeet(sourceRecords, searchLat, searchLng, searchRadius, masterLookup);
 
     // Preserve previous Sent / Confirmed / Attended status for matching members
     const prevMap = new Map();

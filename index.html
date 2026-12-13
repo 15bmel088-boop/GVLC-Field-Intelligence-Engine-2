@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>GVLC Field Intelligence Engine v8.2 (Mobile &amp; Web)</title>
+  <title>GVLC Field Intelligence Engine v8.4 (Mobile &amp; Web)</title>
   <meta name="theme-color" content="#810055" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -20,7 +20,7 @@
         <img src="./icons/icon-192.png" class="brand-logo" alt="Godrej Vishesh Labh Club" />
         <div>
           <h1>GVLC Field Intelligence Engine</h1>
-          <p id="headerSubtitle">Unified Mobile &amp; Web • v8.2</p>
+          <p id="headerSubtitle">Unified Mobile &amp; Web • v8.4</p>
         </div>
       </div>
       <div class="header-btns">
@@ -59,7 +59,7 @@
     <!-- V7.0 DATA, REDEMPTIONS, PERSONAL MEET & QR P2P SYNC HUB DRAWER -->
     <section id="syncHubPanel" class="drawer-panel hidden">
       <div class="drawer-header">
-        <div class="drawer-title">📂 v8.2 Unified Data Module (All 7 Reports)</div>
+        <div class="drawer-title">📂 v8.4 Unified Data Module (All 7 Reports)</div>
         <button class="btn btn-secondary btn-xs close-drawer-btn" data-target="syncHubPanel">✕</button>
       </div>
 
@@ -201,7 +201,7 @@
         <button id="saveSettingsBtn" class="btn btn-primary">💾 Save Settings</button>
         <button id="resetDailyCounterBtn" class="btn btn-secondary">↺ Reset Today's Count</button>
       </div>
-      <small class="muted-note" id="offlineBadge">✅ v8.2 100% Offline Suite — Zero External CDNs, Zero Paid/AI APIs, Local IndexedDB Storage.</small>
+      <small class="muted-note" id="offlineBadge">✅ v8.4 100% Offline Suite — Zero External CDNs, Zero Paid/AI APIs, Local IndexedDB Storage.</small>
     </section>
 
     <div class="workspace-body">
@@ -859,8 +859,23 @@
             </div>
             <div id="gvlcDataStatus" class="master-status" style="margin-bottom:8px;">Loading sales report status...</div>
 
+            <div class="field" style="background:#fdf9fb; border:1px solid #ead1e1; border-radius:8px; padding:8px; margin-bottom:8px;">
+              <label for="gvlcClusterSelect" style="color:#810055; font-weight:700;">🗺️ Filter by Cluster &amp; Multi-Town (Optional)</label>
+              <select id="gvlcClusterSelect" style="margin-bottom:6px;"><option value="">-- Use Lat/Lng &amp; Radius (Default) --</option></select>
+              <div id="gvlcTownWrap" class="hidden">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                  <span style="font-size:11px; font-weight:700; color:#4b5563;">Select Towns / Cities in Cluster:</span>
+                  <div style="display:flex; gap:4px;">
+                    <button type="button" id="gvlcTownAllBtn" class="btn btn-secondary btn-xs">All</button>
+                    <button type="button" id="gvlcTownClearBtn" class="btn btn-secondary btn-xs">Clear</button>
+                  </div>
+                </div>
+                <div id="gvlcTownChips" style="display:flex; flex-wrap:wrap; gap:4px; max-height:95px; overflow-y:auto;"></div>
+              </div>
+            </div>
+
             <div class="field">
-              <label for="gvlcCitySelect">1. Select City from Sales Report (Offline Median Centroid)</label>
+              <label for="gvlcCitySelect">1. Or Select Single City (Offline Median Centroid)</label>
               <select id="gvlcCitySelect"><option value="">-- Pick City --</option></select>
             </div>
             <div class="reply-header" style="margin-bottom:4px;">
@@ -958,6 +973,23 @@
             <input type="file" id="locatorFileInput" accept=".xlsx,.csv" class="hidden" />
           </div>
           <small class="muted-note">100% offline Haversine GPS math. Also powers Product Segment &amp; Radius targeting inside Promotions &amp; NPI Launch.</small>
+        </section>
+
+        <section class="card" style="background:#fdf9fb; border:1px solid #ead1e1;">
+          <div class="reply-header" style="margin-bottom:6px;">
+            <span class="small-label" style="margin:0; color:#810055;">🗺️ Filter by Cluster &amp; Multi-Town (Optional)</span>
+          </div>
+          <select id="locClusterSelect" style="margin-bottom:6px;"><option value="">-- Use Lat/Lng &amp; Radius Below --</option></select>
+          <div id="locTownWrap" class="hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <span style="font-size:11px; font-weight:700; color:#4b5563;">Select Towns / Cities in Cluster:</span>
+              <div style="display:flex; gap:4px;">
+                <button type="button" id="locTownAllBtn" class="btn btn-secondary btn-xs">All</button>
+                <button type="button" id="locTownClearBtn" class="btn btn-secondary btn-xs">Clear</button>
+              </div>
+            </div>
+            <div id="locTownChips" style="display:flex; flex-wrap:wrap; gap:4px; max-height:95px; overflow-y:auto;"></div>
+          </div>
         </section>
 
         <section class="card">
@@ -1077,7 +1109,7 @@
     </div>
 
     <!-- BRAND SIGNATURE STRIP -->
-    <div class="brand-credit" id="footerBrandText">Crafted by Akshay Shringi • Designed in Ahmedabad • GVLC Field Intelligence Engine v8.2</div>
+    <div class="brand-credit" id="footerBrandText">Crafted by Akshay Shringi • Designed in Ahmedabad • GVLC Field Intelligence Engine v8.4</div>
 
     <!-- UNIFIED 6-TAB NAVIGATION (Bottom Bar on Mobile, Left Sidebar on Desktop >=900px) -->
     <nav class="bottom-nav">

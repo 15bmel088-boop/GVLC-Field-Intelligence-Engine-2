@@ -790,6 +790,13 @@ const GVLCLocator = (() => {
   function aggregateScanProfiles(rawRows, colMap, masterLookup = null) {
     const groups = new Map();
     let globalMaxScanMs = 0;
+    if (colMap.scanDate) {
+      for (let i = 0; i < rawRows.length; i++) {
+        const ms = XLSXParser.parseDateMs(rawRows[i][colMap.scanDate]);
+        if (ms !== null && ms > globalMaxScanMs) globalMaxScanMs = ms;
+      }
+    }
+    const momentumCutoffMs = globalMaxScanMs > 0 ? (globalMaxScanMs - 90 * 24 * 60 * 60 * 1000) : 0;
 
     for (let i = 0; i < rawRows.length; i++) {
       const r = rawRows[i];
@@ -886,15 +893,28 @@ const GVLCLocator = (() => {
         if (sku) sObj.skus.set(sku, (sObj.skus.get(sku) || 0) + 1);
 
         if (inGujaratRow) {
+          const rowScanMs = colMap.scanDate ? XLSXParser.parseDateMs(r[colMap.scanDate]) : null;
+          const isRecent3m = (momentumCutoffMs > 0 && rowScanMs !== null) ? (rowScanMs >= momentumCutoffMs) : null;
           let gObj = g.gjSegMap.get(seg);
           if (!gObj) {
-            gObj = { segment: seg, scans: 0, mrp: 0, points: 0, skus: new Map() };
+            gObj = { segment: seg, scans: 0, recentScans: 0, priorScans: 0, mrp: 0, points: 0, skus: new Map() };
             g.gjSegMap.set(seg, gObj);
           }
           gObj.scans += 1;
+          if (isRecent3m === true) gObj.recentScans += 1;
+          else if (isRecent3m === false) gObj.priorScans += 1;
           gObj.mrp += sp;
           gObj.points += pts;
-          if (sku) gObj.skus.set(sku, (gObj.skus.get(sku) || 0) + 1);
+          if (sku) {
+            let skObj = gObj.skus.get(sku);
+            if (!skObj) {
+              skObj = { count: 0, recent: 0, prior: 0 };
+              gObj.skus.set(sku, skObj);
+            }
+            skObj.count += 1;
+            if (isRecent3m === true) skObj.recent += 1;
+            else if (isRecent3m === false) skObj.prior += 1;
+          }
         }
 
         if (isKitchenOrFurnitureSegment(seg)) {
@@ -1088,12 +1108,14 @@ const GVLCLocator = (() => {
           .map((s) => ({
             segment: s.segment,
             scans: s.scans,
+            recentScans: s.recentScans || 0,
+            priorScans: s.priorScans || 0,
             mrp: Math.round(s.mrp),
             points: Math.round(s.points),
             topSkus: Array.from(s.skus.entries())
-              .sort((a, b) => b[1] - a[1])
+              .sort((a, b) => b[1].count - a[1].count)
               .slice(0, 10)
-              .map(([code, cnt]) => ({ code, count: cnt }))
+              .map(([code, sk]) => ({ code, count: sk.count, recent: sk.recent || 0, prior: sk.prior || 0 }))
           }))
           .sort((a, b) => b.mrp - a.mrp),
         outTotalScans: g.outTotalScans,

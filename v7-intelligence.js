@@ -1013,7 +1013,8 @@ const GVLCv7 = (() => {
         if (ty < 0 || ty >= maxTile) continue;
         const wx = ((tx % maxTile) + maxTile) % maxTile;
         const img = document.createElement("img");
-        img.src = `https://a.basemaps.cartocdn.com/light_all/${zoom}/${wx}/${ty}.png`;
+        img.referrerPolicy = "strict-origin-when-cross-origin";
+          img.src = `https://tile.openstreetmap.org/${zoom}/${wx}/${ty}.png`;
         img.referrerPolicy = "strict-origin-when-cross-origin";
         img.style.cssText = `position:absolute; width:256px; height:256px; left:${Math.round(tx * TILE - left)}px; top:${Math.round(ty * TILE - top)}px; pointer-events:none;`;
         stage.appendChild(img);
@@ -1220,7 +1221,7 @@ const GVLCv7 = (() => {
       pointExpiryMeta,
       primarySalesMeta
     };
-    return { version: "8.2", exportedAt: Date.now(), meta, members, scanProfiles, personalMeets, redemptions };
+    return { version: "8.4", exportedAt: Date.now(), meta, members, scanProfiles, personalMeets, redemptions };
   }
 
   async function applyFullSyncSnapshot(snap, onProgress) {

@@ -1,4 +1,4 @@
-// GVLC Field Intelligence Engine v8.2 Unified Mobile & Desktop PWA — 100% Offline, Zero External CDNs/APIs
+// GVLC Field Intelligence Engine v8.4 Unified Mobile & Desktop PWA — 100% Offline, Zero External CDNs/APIs
 // Features: Query & Script Library, Promotions & NPI Launch (Photo/PDF + DSR Targeting + 50/Day Safe-Send),
 // Point Expiry, e-KYC Priority Filter & Sorter, CCRP/GVLC Meets, Interactive GPS Locator Map & Multi-Segment Filters.
 
@@ -493,7 +493,7 @@ function applyBrandFooter() {
   if (brandProfile.cityBadge && brandProfile.cityBadge.trim()) {
     parts.push(brandProfile.cityBadge.trim());
   }
-  parts.push("GVLC Field Intelligence Engine v8.2");
+  parts.push("GVLC Field Intelligence Engine v8.4");
   footerBrandText.textContent = parts.join(" • ");
 }
 
@@ -687,14 +687,14 @@ pwaInstallBtn.addEventListener("click", async () => {
   const choice = await deferredInstallPrompt.userChoice;
   if (choice && choice.outcome === "accepted") {
     pwaInstallBtn.classList.add("hidden");
-    showToast("Installing GVLC Field Intelligence Engine v8.2...");
+    showToast("Installing GVLC Field Intelligence Engine v8.4...");
   }
   deferredInstallPrompt = null;
 });
 
 window.addEventListener("appinstalled", () => {
   pwaInstallBtn.classList.add("hidden");
-  showToast("GVLC Field Intelligence Engine v8.2 installed!");
+  showToast("GVLC Field Intelligence Engine v8.4 installed!");
 });
 
 // ==================== 7-LANGUAGE SWITCHER ====================
@@ -3109,23 +3109,33 @@ async function runLocatorSearch(openMapAfter = false) {
     locatorErrorBanner.classList.remove("hidden");
     return false;
   }
-  const lat = Number(locLatInput.value.trim());
-  const lng = Number(locLngInput.value.trim());
-  if (!locLatInput.value.trim() || !Number.isFinite(lat) || lat < -90 || lat > 90) {
-    locatorErrorBanner.textContent = "Enter a valid Latitude (or tap 🛰️ Use My Phone GPS).";
-    locatorErrorBanner.classList.remove("hidden");
-    return false;
-  }
-  if (!locLngInput.value.trim() || !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    locatorErrorBanner.textContent = "Enter a valid Longitude (or tap 🛰️ Use My Phone GPS).";
-    locatorErrorBanner.classList.remove("hidden");
-    return false;
-  }
-  const radiusKm = locRadiusSelect.value === "custom" ? Number(locCustomRadiusInput.value) : Number(locRadiusSelect.value);
-  if (!Number.isFinite(radiusKm) || radiusKm <= 0) {
-    locatorErrorBanner.textContent = "Enter a valid search radius in KM.";
-    locatorErrorBanner.classList.remove("hidden");
-    return false;
+  const locClusterId = document.getElementById("locClusterSelect")?.value || "";
+  const locSelectedTowns = Array.from(document.querySelectorAll(".loc-town-chk:checked")).map((c) => c.value);
+  let lat = Number(locLatInput.value.trim());
+  let lng = Number(locLngInput.value.trim());
+  let radiusKm = locRadiusSelect.value === "custom" ? Number(locCustomRadiusInput.value) : Number(locRadiusSelect.value);
+
+  if (locClusterId && typeof V8MicroMarkets !== "undefined") {
+    const hub = V8MicroMarkets.getZoneHub(locClusterId);
+    if (!locLatInput.value.trim() || !Number.isFinite(lat)) lat = hub.lat;
+    if (!locLngInput.value.trim() || !Number.isFinite(lng)) lng = hub.lng;
+    radiusKm = 500;
+  } else {
+    if (!locLatInput.value.trim() || !Number.isFinite(lat) || lat < -90 || lat > 90) {
+      locatorErrorBanner.textContent = "Select a Cluster above or enter a valid Latitude (or tap 🛰️ Use My Phone GPS).";
+      locatorErrorBanner.classList.remove("hidden");
+      return false;
+    }
+    if (!locLngInput.value.trim() || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      locatorErrorBanner.textContent = "Enter a valid Longitude (or tap 🛰️ Use My Phone GPS).";
+      locatorErrorBanner.classList.remove("hidden");
+      return false;
+    }
+    if (!Number.isFinite(radiusKm) || radiusKm <= 0) {
+      locatorErrorBanner.textContent = "Enter a valid search radius in KM.";
+      locatorErrorBanner.classList.remove("hidden");
+      return false;
+    }
   }
 
   const fromDateMs = locDateFrom.value ? XLSXParser.parseDateMs(locDateFrom.value) : null;
@@ -3140,7 +3150,10 @@ async function runLocatorSearch(openMapAfter = false) {
 
   visitHistoryCache = await MasterDB.getAllVisitsMap();
   const masterLookup = await MasterDB.getAllMembersLookup();
-  const out = GVLCLocator.searchNearby(locatorRecords, lat, lng, radiusKm, filters, masterLookup);
+  const targetLocRecords = (locClusterId && typeof V8MicroMarkets !== "undefined")
+    ? locatorRecords.filter((r) => V8MicroMarkets.matchesClusterAndTowns(r, locClusterId, locSelectedTowns))
+    : locatorRecords;
+  const out = GVLCLocator.searchNearby(targetLocRecords, lat, lng, radiusKm, filters, masterLookup);
   locatorLastResults = out.results;
   locatorLastMeta = { lat, lng, radiusKm };
   selectedRouteStops.clear();
@@ -3453,3 +3466,28 @@ document.querySelectorAll(".v8-exp-tier-chk").forEach((chk) => {
     renderExpiryQueue(s ? s.value : "");
   });
 });
+
+
+// V8.3: Initialize Cluster + Multi-Town Selector for Locator
+(function initLocatorClusterUI() {
+  const sel = document.getElementById("locClusterSelect");
+  const wrap = document.getElementById("locTownWrap");
+  const chips = document.getElementById("locTownChips");
+  if (!sel || typeof V8MicroMarkets === "undefined") return;
+  const zones = V8MicroMarkets.loadZones();
+  sel.innerHTML = `<option value="">-- Use Lat/Lng &amp; Radius Below --</option>` +
+    zones.map((z) => `<option value="${z.id}">📍 ${z.name}</option>`).join("");
+
+  const renderTowns = () => {
+    const z = zones.find((x) => x.id === sel.value);
+    if (!z) { wrap.classList.add("hidden"); chips.innerHTML = ""; return; }
+    wrap.classList.remove("hidden");
+    const towns = (z.majorTowns && z.majorTowns.length) ? z.majorTowns : (z.districts || []).slice(0, 12);
+    chips.innerHTML = towns.map((t) => `<label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; background:#fff; border:1px solid #d1d5db; padding:2px 7px; border-radius:99px; cursor:pointer;"><input type="checkbox" class="loc-town-chk" value="${String(t).toLowerCase()}" checked />${t}</label>`).join("");
+  };
+  sel.onchange = renderTowns;
+  const allBtn = document.getElementById("locTownAllBtn");
+  const clrBtn = document.getElementById("locTownClearBtn");
+  if (allBtn) allBtn.onclick = () => chips.querySelectorAll(".loc-town-chk").forEach((c) => c.checked = true);
+  if (clrBtn) clrBtn.onclick = () => chips.querySelectorAll(".loc-town-chk").forEach((c) => c.checked = false);
+})();

@@ -1,5 +1,5 @@
 /* ============================================================================
-   GVLC Field Intelligence Engine v8.2 — Micro-Market Clusters, Primary vs.
+   GVLC Field Intelligence Engine v8.4 — Micro-Market Clusters, Primary vs.
    Tertiary Intelligence, Pan-India Clustering & Multi-Page City-Wise PDF
    ============================================================================ */
 const V8MicroMarkets = (() => {
@@ -159,14 +159,16 @@ const V8MicroMarkets = (() => {
     const colType = headers.find((h) => norm(h) === "type") || "";
     const colBp = headers.find((h) => /bp\s*code|unique\s*code/i.test(norm(h))) || "";
 
-    // Dynamically detect ALL "* BS" columns (Q1 BS, Q2 BS, Q3 BS, Q4 BS, H1 BS, etc.)
+    // Dynamically detect ALL "* BS" and "* DS" columns (Q1/Q2/Q3/Q4 BS & DS)
     const bsCols = headers.filter((h) => /\bbs\b/i.test(norm(h)) && !/\bds\b/i.test(norm(h)));
+    const dsCols = headers.filter((h) => /\bds\b/i.test(norm(h)) && !/\bbs\b/i.test(norm(h)));
     if (!colMm || !bsCols.length) {
       throw new Error("Could not find 'Micromarket' and '* BS' columns in Primary Sales file.");
     }
 
     const byCluster = {};
     let totalBsLakhs = 0;
+    let totalDsLakhs = 0;
     let validRows = 0;
 
     for (let i = 0; i < parsed.rows.length; i++) {
@@ -185,44 +187,50 @@ const V8MicroMarkets = (() => {
         const v = Number(String(r[c] || "0").replace(/[^0-9.-]/g, ""));
         if (Number.isFinite(v)) rowBs += v;
       });
+      let rowDs = 0;
+      dsCols.forEach((c) => {
+        const v = Number(String(r[c] || "0").replace(/[^0-9.-]/g, ""));
+        if (Number.isFinite(v)) rowDs += v;
+      });
 
       const key = mmRaw.toUpperCase();
       if (!byCluster[key]) {
         byCluster[key] = {
           clusterName: mmRaw,
-          AS: 0,
-          Lock: 0,
-          Digital: 0,
-          total: 0,
-          dstCount: 0,
-          dlrCount: 0
+          AS: 0, Lock: 0, Digital: 0, total: 0,
+          AS_DS: 0, Lock_DS: 0, Digital_DS: 0, totalDS: 0,
+          dstCount: 0, dlrCount: 0
         };
       }
       byCluster[key][lob] += rowBs;
       byCluster[key].total += rowBs;
+      byCluster[key][lob + "_DS"] += rowDs;
+      byCluster[key].totalDS += rowDs;
       if (colType) {
         const tp = String(r[colType] || "").trim().toUpperCase();
         if (tp === "DST") byCluster[key].dstCount++;
         else if (tp === "DLR") byCluster[key].dlrCount++;
       }
       totalBsLakhs += rowBs;
+      totalDsLakhs += rowDs;
       validRows++;
     }
 
     // Round cleanly to 2 decimals
     Object.values(byCluster).forEach((c) => {
-      c.AS = Math.round(c.AS * 100) / 100;
-      c.Lock = Math.round(c.Lock * 100) / 100;
-      c.Digital = Math.round(c.Digital * 100) / 100;
-      c.total = Math.round(c.total * 100) / 100;
+      ["AS", "Lock", "Digital", "total", "AS_DS", "Lock_DS", "Digital_DS", "totalDS"].forEach((k) => {
+        c[k] = Math.round((c[k] || 0) * 100) / 100;
+      });
     });
 
     const payload = {
       fileName: file.name,
       uploadedAt: Date.now(),
       bsColumns: bsCols,
+      dsColumns: dsCols,
       rowCount: validRows,
       totalBsLakhs: Math.round(totalBsLakhs * 100) / 100,
+      totalDsLakhs: Math.round(totalDsLakhs * 100) / 100,
       byCluster
     };
     await savePrimarySalesData(payload);
@@ -437,7 +445,7 @@ const V8MicroMarkets = (() => {
     }
 
     const sub = subtitle || "Godrej Locks & Architectural Solutions • Primary vs. Tertiary Field Intelligence";
-    const titleText = `<text x="26" y="42" fill="#fde68a" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.4">GVLC FIELD INTELLIGENCE ENGINE v8.2</text>
+    const titleText = `<text x="26" y="42" fill="#fde68a" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.4">GVLC FIELD INTELLIGENCE ENGINE v8.4</text>
       <text x="26" y="76" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="800">${escapeXml(zoneName)}</text>
       <text x="26" y="102" fill="#f3d4e8" font-family="Segoe UI, Arial, sans-serif" font-size="11">${escapeXml(sub)}</text>`;
 
@@ -517,9 +525,13 @@ const V8MicroMarkets = (() => {
           const sCnt = Math.max(1, Math.round(Number(s.scans || s.count || 1) * gjRatio));
           const sMrp = Number(s.mrp || 0) * gjRatio;
 
-          const prevSeg = segCounts.get(sName) || { count: 0, mrp: 0 };
+          const sRec = Number(s.recentScans || 0);
+          const sPri = Number(s.priorScans || 0);
+          const prevSeg = segCounts.get(sName) || { count: 0, mrp: 0, recent: 0, prior: 0 };
           prevSeg.count += sCnt;
           prevSeg.mrp += sMrp;
+          prevSeg.recent += sRec;
+          prevSeg.prior += sPri;
           segCounts.set(sName, prevSeg);
 
           const cPrevSeg = cObj.segMap.get(sName) || { count: 0, mrp: 0 };
@@ -530,13 +542,19 @@ const V8MicroMarkets = (() => {
           const lob = mapSegmentToLob(sName);
           lobTertiaryMrp[lob] += sMrp;
           if (lob === "AS") hasArch = true;
+          cObj.lobScans = cObj.lobScans || { AS: 0, Lock: 0, Digital: 0 };
+          cObj.lobScans[lob] = (cObj.lobScans[lob] || 0) + sCnt;
 
           if (Array.isArray(s.topSkus)) {
             s.topSkus.forEach((sk) => {
               const code = String(sk.code || sk.name || "").trim();
               const cnt = Math.max(1, Math.round(Number(sk.count || sk.scans || 1) * gjRatio));
               if (code) {
-                skuCounts.set(code, (skuCounts.get(code) || 0) + cnt);
+                const prevSk = skuCounts.get(code) || { count: 0, recent: 0, prior: 0 };
+                prevSk.count += cnt;
+                prevSk.recent += Number(sk.recent || 0);
+                prevSk.prior += Number(sk.prior || 0);
+                skuCounts.set(code, prevSk);
                 cObj.skuMap.set(code, (cObj.skuMap.get(code) || 0) + cnt);
               }
             });
@@ -552,6 +570,15 @@ const V8MicroMarkets = (() => {
       spanMonths = Math.max(1, Math.round((days / 30) * 10) / 10);
     }
 
+    const calcMomentum = (rec, pri) => {
+      if (!rec && !pri) return { label: "—", color: "#6b7280", dir: "flat" };
+      if (pri === 0 && rec > 0) return { label: "↑ New", color: "#0f766e", dir: "up" };
+      const diffPct = Math.round(((rec - pri) / Math.max(1, pri)) * 100);
+      if (diffPct >= 10) return { label: `↑ +${diffPct}%`, color: "#0f766e", dir: "up" };
+      if (diffPct <= -10) return { label: `↓ ${diffPct}%`, color: "#dc2626", dir: "down" };
+      return { label: "→ Steady", color: "#4b5563", dir: "flat" };
+    };
+
     const segTotal = Array.from(segCounts.values()).reduce((a, b) => a + b.count, 0) || 1;
     const segments = Array.from(segCounts.entries())
       .map(([name, obj]) => {
@@ -564,17 +591,25 @@ const V8MicroMarkets = (() => {
           mrp: Math.round(obj.mrp),
           pct: Math.round((obj.count / segTotal) * 1000) / 10,
           monthlyAvgScans,
-          nextMonthTargetScans
+          nextMonthTargetScans,
+          momentum: calcMomentum(obj.recent, obj.prior)
         };
       })
       .sort((a, b) => b.count - a.count)
       .slice(0, 8);
 
     const topSkus = Array.from(skuCounts.entries())
-      .map(([code, count]) => {
+      .map(([code, obj]) => {
+        const count = typeof obj === "number" ? obj : obj.count;
         const monthlyAvg = Math.max(1, Math.round(count / spanMonths));
         const recommendedStock = Math.max(2, Math.ceil(monthlyAvg * 1.15));
-        return { code, totalScans: count, monthlyAvg, recommendedStock };
+        return {
+          code,
+          totalScans: count,
+          monthlyAvg,
+          recommendedStock,
+          momentum: typeof obj === "number" ? calcMomentum(0, 0) : calcMomentum(obj.recent, obj.prior)
+        };
       })
       .sort((a, b) => b.totalScans - a.totalScans)
       .slice(0, 15);
@@ -584,19 +619,14 @@ const V8MicroMarkets = (() => {
     if (primaryData && primaryData.byCluster) {
       if (!selectedZone) {
         // Aggregate all clusters
-        const sum = { AS: 0, Lock: 0, Digital: 0, total: 0 };
+        const sum = { AS: 0, Lock: 0, Digital: 0, total: 0, AS_DS: 0, Lock_DS: 0, Digital_DS: 0, totalDS: 0 };
         Object.values(primaryData.byCluster).forEach((c) => {
-          sum.AS += c.AS || 0;
-          sum.Lock += c.Lock || 0;
-          sum.Digital += c.Digital || 0;
-          sum.total += c.total || 0;
+          ["AS", "Lock", "Digital", "total", "AS_DS", "Lock_DS", "Digital_DS", "totalDS"].forEach((k) => {
+            sum[k] += Number(c[k] || 0);
+          });
         });
-        primaryCluster = {
-          AS: Math.round(sum.AS * 100) / 100,
-          Lock: Math.round(sum.Lock * 100) / 100,
-          Digital: Math.round(sum.Digital * 100) / 100,
-          total: Math.round(sum.total * 100) / 100
-        };
+        primaryCluster = {};
+        Object.keys(sum).forEach((k) => { primaryCluster[k] = Math.round(sum[k] * 100) / 100; });
       } else {
         const pk = String(selectedZone.primaryKey || selectedZone.name || "").toUpperCase();
         primaryCluster = primaryData.byCluster[pk] || null;
@@ -607,9 +637,11 @@ const V8MicroMarkets = (() => {
       }
     }
 
-    // Build Primary vs Tertiary LOB Comparison Rows (in ₹ Lakhs — Basic to Basic via MRP * 0.51)
+    // Build Primary (DS vs BS) vs Tertiary LOB Comparison Rows (in ₹ Lakhs — Basic to Basic via MRP * 0.51)
     const lobRows = ["AS", "Lock", "Digital"].map((lob) => {
       const primL = primaryCluster ? Number(primaryCluster[lob] || 0) : 0;
+      const primDsL = primaryCluster ? Number(primaryCluster[lob + "_DS"] || 0) : 0;
+      const achPct = primDsL > 0 ? Math.round((primL / primDsL) * 1000) / 10 : 0;
       const tertMrpL = Math.round((lobTertiaryMrp[lob] / 100000) * 100) / 100;
       const tertL = Math.round(((lobTertiaryMrp[lob] * TERTIARY_MRP_TO_BASIC) / 100000) * 100) / 100;
       const penPct = primL > 0 ? Math.round((tertL / primL) * 1000) / 10 : 0;
@@ -620,7 +652,7 @@ const V8MicroMarkets = (() => {
         else if (penPct >= 15) { status = "✅ Healthy Pull"; tone = "#2563eb"; }
         else { status = "⚠️ Slow Pull / Low Scan — Plan Meet"; tone = "#dc2626"; }
       }
-      return { lob, primL, tertL, tertMrpL, penPct, status, tone };
+      return { lob, primL, primDsL, achPct, tertL, tertMrpL, penPct, status, tone };
     });
 
     // Build City / Town Deep-Dive Breakdown (Top 8 towns with >= 1 carpenter)
@@ -646,6 +678,11 @@ const V8MicroMarkets = (() => {
           })
           .sort((a, b) => b.totalScans - a.totalScans)
           .slice(0, 10);
+        const lSc = (c.lobScans && c.lobScans.Lock) || 0;
+        const aSc = (c.lobScans && c.lobScans.AS) || 0;
+        const totalLSc = Math.max(1, lSc + aSc + ((c.lobScans && c.lobScans.Digital) || 0));
+        const asSharePct = Math.round((aSc / totalLSc) * 1000) / 10;
+        const isCrossSellOpp = Boolean(lSc >= 25 && asSharePct < 30);
         return {
           name: c.name,
           activeCount: c.activeCount,
@@ -654,6 +691,10 @@ const V8MicroMarkets = (() => {
           sharePct: totalMrp > 0 ? Math.round((c.mrp / totalMrp) * 1000) / 10 : 0,
           monthlyRunRate: Math.round(c.mrp / spanMonths),
           topSegment: cSegs[0] ? cSegs[0].name : "NA",
+          lockScans: lSc,
+          asScans: aSc,
+          asSharePct,
+          isCrossSellOpp,
           segments: cSegs,
           topSkus: cSkus
         };
@@ -667,6 +708,8 @@ const V8MicroMarkets = (() => {
       primaryFileName: primaryData ? primaryData.fileName : "",
       primaryBsCols: primaryData ? (primaryData.bsColumns || []).join(" + ") : "",
       primaryTotalL: primaryCluster ? primaryCluster.total : 0,
+      primaryTotalDsL: primaryCluster ? (primaryCluster.totalDS || 0) : 0,
+      crossSellTowns: cityBreakdown.filter((c) => c.isCrossSellOpp),
       spanMonths,
       activeCount: matchedProfiles.length,
       goldPlatCount,
@@ -783,7 +826,9 @@ const V8MicroMarkets = (() => {
     const lobTableRows = data.lobRows.map((r) => `
       <tr>
         <td><strong>${escapeXml(r.lob)}</strong></td>
+        <td style="text-align:right;">${r.primDsL > 0 ? `₹${r.primDsL.toFixed(1)} L` : "—"}</td>
         <td style="text-align:right;">${r.primL > 0 ? `₹${r.primL.toFixed(2)} L` : "—"}</td>
+        <td style="text-align:right; font-weight:700; color:${r.achPct >= 85 ? "#0f766e" : "#d97706"};">${r.primDsL > 0 ? `${r.achPct}%` : "—"}</td>
         <td style="text-align:right;">₹${r.tertL.toFixed(2)} L</td>
         <td style="text-align:right; font-weight:800; color:#810055;">${r.primL > 0 ? `${r.penPct}%` : "—"}</td>
         <td style="font-weight:700; color:${r.tone};">${escapeXml(r.status)}</td>
@@ -797,6 +842,7 @@ const V8MicroMarkets = (() => {
         <td style="text-align:right;">${s.count.toLocaleString("en-IN")}</td>
         <td style="text-align:right;">₹${s.mrp.toLocaleString("en-IN")}</td>
         <td style="text-align:right; font-weight:800; color:#810055;">${s.pct}%</td>
+        <td style="text-align:right; font-weight:700; color:${s.momentum.color};">${escapeXml(s.momentum.label)}</td>
         <td style="text-align:right; font-weight:700; color:#0f766e;">${s.nextMonthTargetScans.toLocaleString("en-IN")} scans/mo</td>
       </tr>
     `).join("") || `<tr><td colspan="6" style="text-align:center; color:#6b7280;">No product segment scan data in this zone.</td></tr>`;
@@ -807,6 +853,7 @@ const V8MicroMarkets = (() => {
         <td><strong>${escapeXml(s.code)}</strong></td>
         <td style="text-align:right;">${s.totalScans.toLocaleString("en-IN")}</td>
         <td style="text-align:right;">${s.monthlyAvg.toLocaleString("en-IN")} / mo</td>
+        <td style="text-align:right; font-weight:700; color:${s.momentum.color};">${escapeXml(s.momentum.label)}</td>
         <td style="text-align:right; font-weight:800; color:#0f766e;">${s.recommendedStock.toLocaleString("en-IN")} units</td>
       </tr>
     `).join("") || `<tr><td colspan="5" style="text-align:center; color:#6b7280;">Upload Scan Sales Report with Product Codes to generate SKU demand forecast.</td></tr>`;
@@ -878,7 +925,7 @@ const V8MicroMarkets = (() => {
             <div style="font-size:10.5px; color:#fde68a;">Area-Specific Tertiary SKUs</div>
           </div>
           ${blocks}
-          <div class="footer">GVLC Field Intelligence Engine v8.2 • City-Wise Tertiary Intelligence • Page ${pageNum} of ${totalPages}</div>
+          <div class="footer">GVLC Field Intelligence Engine v8.4 • City-Wise Tertiary Intelligence • Page ${pageNum} of ${totalPages}</div>
         </div>
       `;
     }
@@ -938,9 +985,11 @@ const V8MicroMarkets = (() => {
       <thead>
         <tr>
           <th>LOB</th>
-          <th style="text-align:right;">Primary BS (₹ L)</th>
+          <th style="text-align:right;">Target DS (₹ L)</th>
+          <th style="text-align:right;">Billed BS (₹ L)</th>
+          <th style="text-align:right;">Ach %</th>
           <th style="text-align:right;">Tertiary Basic (₹ L)</th>
-          <th style="text-align:right;">Scan / Primary %</th>
+          <th style="text-align:right;">Scan / BS %</th>
           <th>Territory Signal</th>
         </tr>
       </thead>
@@ -949,7 +998,7 @@ const V8MicroMarkets = (() => {
     <div class="note-box">
       <strong>Note for BD / Sales Team:</strong> Primary BS reflects net billed sales (DST + DLR) in ₹ Lakhs; Tertiary Basic is converted apples-to-apples from contractor-scanned MRP using the 0.51 factor (MRP × 0.51). High Scan % signals strong retail pull (prioritize stock replenishment); Low Scan % with high Primary indicates channel inventory or GVLC activation opportunity.
     </div>
-    <div class="footer">GVLC Field Intelligence Engine v8.2 • Internal Sales &amp; Channel Brief • Page 1 of ${totalPages}</div>
+    <div class="footer">GVLC Field Intelligence Engine v8.4 • Internal Sales &amp; Channel Brief • Page 1 of ${totalPages}</div>
   </div>
 
   <!-- PAGE 2: PRODUCT SEGMENT SHARE & TERRITORY TOP 15 SKUs -->
@@ -973,6 +1022,7 @@ const V8MicroMarkets = (() => {
           <th style="text-align:right;">Scans</th>
           <th style="text-align:right;">Scan MRP</th>
           <th style="text-align:right;">Share %</th>
+          <th style="text-align:right;">3M Trend</th>
           <th style="text-align:right;">Next-Mo Demand (+15%)</th>
         </tr>
       </thead>
@@ -987,12 +1037,13 @@ const V8MicroMarkets = (() => {
           <th>Product Code / SKU</th>
           <th style="text-align:right;">Period Scans</th>
           <th style="text-align:right;">Monthly Avg</th>
+          <th style="text-align:right;">3M Trend</th>
           <th style="text-align:right;">Next-Month Target Stock (+15%)</th>
         </tr>
       </thead>
       <tbody>${skuRows}</tbody>
     </table>
-    <div class="footer">GVLC Field Intelligence Engine v8.2 • Page 2 of ${totalPages}</div>
+    <div class="footer">GVLC Field Intelligence Engine v8.4 • Page 2 of ${totalPages}</div>
   </div>
 
   <!-- PAGE 3: CITY & TOWN CONTRIBUTION SUMMARY -->
@@ -1037,21 +1088,213 @@ const V8MicroMarkets = (() => {
       </tbody>
     </table>
 
+    ${data.crossSellTowns && data.crossSellTowns.length ? `
+      <div style="background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:6px; padding:8px 10px; font-size:10.5px; margin-top:10px;">
+        <strong style="color:#991b1b;">🎯 Architectural Solutions (AS) Cross-Sell Radar:</strong>
+        High Lock scanning but low AS adoption (&lt;30%) detected in:
+        <strong>${data.crossSellTowns.map((t) => `${escapeXml(t.name)} (Locks: ${t.lockScans}, AS: ${t.asSharePct}%)`).join(" • ")}</strong>.
+        Ideal towns for Kitchen/Furniture product trials &amp; contractor demo meets.
+      </div>
+    ` : ""}
+
     <div class="note-box">
       <strong>Next Pages:</strong> Detailed town-by-town tertiary scanning patterns and area-specific Top SKU stocking lists follow on Pages 4–${totalPages} for focused BD beat planning.
     </div>
-    <div class="footer">GVLC Field Intelligence Engine v8.2 • Page 3 of ${totalPages}</div>
+    <div class="footer">GVLC Field Intelligence Engine v8.4 • Page 3 of ${totalPages}</div>
   </div>
 
   <!-- PAGES 4+: CITY / TOWN SPECIFIC DEEP-DIVE PAGES -->
   ${cityDetailPagesHtml}
 
-  <script>window.onload = function() { setTimeout(function(){ window.print(); }, 300); };</script>
+  
 </body>
 </html>`;
     win.document.open();
     win.document.write(html);
     win.document.close();
+    setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 350);
+  }
+
+
+  // V8.4: 1-Tap Offline WhatsApp Executive Summary Card (1080x1350 PNG)
+  function exportWhatsAppCardPng(data) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext("2d");
+
+    // Background
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 1080, 1350);
+
+    // Top Plum Header Banner
+    const grad = ctx.createLinearGradient(0, 0, 1080, 210);
+    grad.addColorStop(0, "#4d0033");
+    grad.addColorStop(0.6, "#810055");
+    grad.addColorStop(1, "#ad1e78");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 210);
+
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "bold 22px Segoe UI, Arial, sans-serif";
+    ctx.fillText("GODREJ LOCKS & ARCHITECTURAL SOLUTIONS • GVLC v8.4", 48, 56);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 44px Segoe UI, Arial, sans-serif";
+    ctx.fillText(String(data.zone.name || "Gujarat Territory").slice(0, 34), 48, 118);
+
+    const townsTxt = ((data.zone.majorTowns && data.zone.majorTowns.length) ? data.zone.majorTowns : data.cityBreakdown.map((c) => c.name)).slice(0, 6).join(" • ");
+    ctx.fillStyle = "#f3d4e8";
+    ctx.font = "600 21px Segoe UI, Arial, sans-serif";
+    ctx.fillText(`📍 ${townsTxt.slice(0, 74)}`, 48, 162);
+
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "600 18px Segoe UI, Arial, sans-serif";
+    ctx.fillText(`Window: ${data.dateRange}  |  Generated: ${new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`, 48, 192);
+
+    // 4 KPI Boxes
+    const overallPen = data.primaryTotalL > 0 ? Math.round((data.totalBasicL / data.primaryTotalL) * 1000) / 10 : 0;
+    const overallAch = data.primaryTotalDsL > 0 ? Math.round((data.primaryTotalL / data.primaryTotalDsL) * 1000) / 10 : 0;
+    const kpis = [
+      { lbl: "PRIMARY BS (ACH%)", val: data.primaryTotalL > 0 ? `₹${data.primaryTotalL.toFixed(1)}L` : "—", sub: overallAch > 0 ? `${overallAch}% of DS` : "Billed Sales", col: "#810055" },
+      { lbl: "TERTIARY BASIC", val: `₹${data.totalBasicL.toFixed(1)}L`, sub: "MRP × 0.51", col: "#0f766e" },
+      { lbl: "SCAN / BS %", val: data.primaryTotalL > 0 ? `${overallPen}%` : "—", sub: "Basic-to-Basic", col: "#2563eb" },
+      { lbl: "ACTIVE BASE", val: `${data.activeCount}`, sub: `${data.cityBreakdown.length} Active Towns`, col: "#b45309" }
+    ];
+    kpis.forEach((k, idx) => {
+      const x = 48 + idx * 252;
+      const y = 236;
+      ctx.fillStyle = "#fdf2f8";
+      ctx.fillRect(x, y, 236, 126);
+      ctx.fillStyle = k.col;
+      ctx.fillRect(x, y, 236, 8);
+      ctx.fillStyle = "#6b7280";
+      ctx.font = "bold 16px Segoe UI, Arial, sans-serif";
+      ctx.fillText(k.lbl, x + 16, y + 36);
+      ctx.fillStyle = k.col;
+      ctx.font = "bold 34px Segoe UI, Arial, sans-serif";
+      ctx.fillText(k.val, x + 16, y + 82);
+      ctx.fillStyle = "#4b5563";
+      ctx.font = "600 17px Segoe UI, Arial, sans-serif";
+      ctx.fillText(k.sub, x + 16, y + 110);
+    });
+
+    // Section 1: Primary vs Tertiary by LOB
+    let y = 406;
+    ctx.fillStyle = "#810055";
+    ctx.font = "bold 24px Segoe UI, Arial, sans-serif";
+    ctx.fillText("1. PRIMARY (BS) VS. TERTIARY BASIC (BY LOB)", 48, y);
+    ctx.fillStyle = "#f3d4e8";
+    ctx.fillRect(48, y + 10, 984, 3);
+    y += 42;
+
+    const maxLob = Math.max(10, ...data.lobRows.map((r) => Math.max(r.primL, r.tertL)));
+    data.lobRows.forEach((r) => {
+      ctx.fillStyle = "#1f2937";
+      ctx.font = "bold 21px Segoe UI, Arial, sans-serif";
+      ctx.fillText(r.lob, 48, y);
+
+      ctx.fillStyle = "#4b5563";
+      ctx.font = "600 19px Segoe UI, Arial, sans-serif";
+      ctx.fillText(`BS: ₹${r.primL.toFixed(1)}L${r.achPct > 0 ? ` (${r.achPct}% Ach)` : ""}  •  Tertiary: ₹${r.tertL.toFixed(1)}L (${r.penPct}%)`, 160, y);
+
+      ctx.fillStyle = r.tone;
+      ctx.font = "bold 18px Segoe UI, Arial, sans-serif";
+      ctx.fillText(r.status.replace(/[🔥✅⚠️]/g, "").trim(), 760, y);
+
+      // Bars
+      ctx.fillStyle = "#f3e8ef";
+      ctx.fillRect(48, y + 12, 984, 14);
+      ctx.fillStyle = "#810055";
+      ctx.fillRect(48, y + 12, Math.max(8, (r.primL / maxLob) * 984), 14);
+
+      ctx.fillStyle = "#ecfdf5";
+      ctx.fillRect(48, y + 30, 984, 14);
+      ctx.fillStyle = "#0f766e";
+      ctx.fillRect(48, y + 30, Math.max(8, (r.tertL / maxLob) * 984), 14);
+      y += 72;
+    });
+
+    // Section 2: Top 4 Product Segments
+    y += 18;
+    ctx.fillStyle = "#810055";
+    ctx.font = "bold 24px Segoe UI, Arial, sans-serif";
+    ctx.fillText("2. TOP PRODUCT SEGMENTS & 3-MONTH MOMENTUM", 48, y);
+    ctx.fillStyle = "#f3d4e8";
+    ctx.fillRect(48, y + 10, 984, 3);
+    y += 44;
+
+    data.segments.slice(0, 4).forEach((s, idx) => {
+      ctx.fillStyle = idx % 2 === 0 ? "#fdf9fb" : "#ffffff";
+      ctx.fillRect(48, y - 26, 984, 42);
+      ctx.fillStyle = "#1f2937";
+      ctx.font = "bold 20px Segoe UI, Arial, sans-serif";
+      ctx.fillText(`${idx + 1}. ${s.name}`, 62, y + 2);
+      ctx.fillStyle = "#810055";
+      ctx.font = "bold 20px Segoe UI, Arial, sans-serif";
+      ctx.fillText(`${s.pct}%`, 540, y + 2);
+      ctx.fillStyle = s.momentum.color;
+      ctx.font = "bold 19px Segoe UI, Arial, sans-serif";
+      ctx.fillText(s.momentum.label, 680, y + 2);
+      ctx.fillStyle = "#0f766e";
+      ctx.font = "bold 19px Segoe UI, Arial, sans-serif";
+      ctx.fillText(`${s.nextMonthTargetScans}/mo`, 860, y + 2);
+      y += 44;
+    });
+
+    // Section 3: Top 5 High-Velocity SKUs
+    y += 22;
+    ctx.fillStyle = "#810055";
+    ctx.font = "bold 24px Segoe UI, Arial, sans-serif";
+    ctx.fillText("3. TOP 5 HIGH-VELOCITY SKUs (DEALER STOCK TARGET +15%)", 48, y);
+    ctx.fillStyle = "#f3d4e8";
+    ctx.fillRect(48, y + 10, 984, 3);
+    y += 44;
+
+    data.topSkus.slice(0, 5).forEach((sk, idx) => {
+      ctx.fillStyle = idx % 2 === 0 ? "#fdf9fb" : "#ffffff";
+      ctx.fillRect(48, y - 26, 984, 42);
+      ctx.fillStyle = "#1f2937";
+      ctx.font = "bold 20px Segoe UI, Arial, sans-serif";
+      ctx.fillText(`${idx + 1}. ${sk.code}`, 62, y + 2);
+      ctx.fillStyle = "#4b5563";
+      ctx.font = "600 19px Segoe UI, Arial, sans-serif";
+      ctx.fillText(`${sk.totalScans} scans (${sk.monthlyAvg}/mo)`, 440, y + 2);
+      ctx.fillStyle = sk.momentum.color;
+      ctx.font = "bold 19px Segoe UI, Arial, sans-serif";
+      ctx.fillText(sk.momentum.label, 720, y + 2);
+      ctx.fillStyle = "#0f766e";
+      ctx.font = "bold 20px Segoe UI, Arial, sans-serif";
+      ctx.fillText(`Target: ${sk.recommendedStock}`, 870, y + 2);
+      y += 44;
+    });
+
+    // Cross-Sell Alert Strip (if any)
+    if (data.crossSellTowns && data.crossSellTowns.length) {
+      y += 14;
+      ctx.fillStyle = "#fef2f2";
+      ctx.fillRect(48, y, 984, 72);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(48, y, 8, 72);
+      ctx.fillStyle = "#991b1b";
+      ctx.font = "bold 19px Segoe UI, Arial, sans-serif";
+      ctx.fillText("🎯 AS CROSS-SELL RADAR (High Lock Base, Low AS Adoption):", 70, y + 28);
+      ctx.fillStyle = "#1f2937";
+      ctx.font = "600 18px Segoe UI, Arial, sans-serif";
+      const csTxt = data.crossSellTowns.slice(0, 3).map((t) => `${t.name} (AS ${t.asSharePct}%)`).join(" • ");
+      ctx.fillText(csTxt, 70, y + 56);
+    }
+
+    // Footer
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "600 16px Segoe UI, Arial, sans-serif";
+    ctx.fillText("GVLC Field Intelligence Engine v8.4 • 100% Offline Gujarat-Only Territory Brief", 48, 1320);
+
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `GVLC_WhatsApp_Card_${String(data.zone.name || "Territory").replace(/[^a-z0-9]+/gi, "_")}.png`;
+    a.click();
+    if (typeof showToast === "function") showToast("📸 Saved 1-Page WhatsApp Executive Card (PNG)!");
   }
 
   // Render Micro-Market Dashboard & Pan-India Configurator inside v7ListModal
@@ -1071,7 +1314,7 @@ const V8MicroMarkets = (() => {
       activeZoneId = zones[0] ? zones[0].id : "__ALL__";
     }
 
-    titleEl.textContent = "🗺️ Micro-Market Intelligence (v8.2)";
+    titleEl.textContent = "🗺️ Micro-Market Intelligence (v8.4)";
     summaryEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
         <select id="v8ZoneSelect" style="flex:1; min-width:170px; padding:6px 8px; border-radius:7px; border:1px solid #d1d5db; font-weight:700; color:#810055;">
@@ -1218,6 +1461,15 @@ const V8MicroMarkets = (() => {
           <div class="small-label">📊 Product Segment Share (${escapeXml(data.dateRange)})</div>
           ${buildSegmentSvgChart(data.segments)}
         </div>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <button type="button" id="v8WaCardBtn" class="btn btn-whatsapp btn-sm" style="flex:1;">📸 Save 1-Page WhatsApp Card (PNG)</button>
+        </div>
+        ${data.crossSellTowns && data.crossSellTowns.length ? `
+          <div class="v7-hub-card" style="margin-bottom:8px; background:#fef2f2; border-color:#fecaca;">
+            <div class="small-label" style="color:#991b1b;">🎯 AS Cross-Sell Radar (${data.crossSellTowns.length} Towns)</div>
+            <div style="font-size:11.5px; color:#1f2937;">High Lock base, low AS (&lt;30%): <strong>${data.crossSellTowns.map((t) => `${escapeXml(t.name)} (${t.asSharePct}%)`).join(", ")}</strong></div>
+          </div>
+        ` : ""}
         <div class="v7-hub-card" style="margin-bottom:0;">
           <div class="small-label">📍 City / Town Breakdown (${data.cityBreakdown.length} Towns in PDF)</div>
           ${data.cityBreakdown.slice(0, 6).map((c) => `
@@ -1232,6 +1484,8 @@ const V8MicroMarkets = (() => {
 
     modal.classList.remove("hidden");
 
+    const waBtn = document.getElementById("v8WaCardBtn");
+    if (waBtn) waBtn.onclick = async () => exportWhatsAppCardPng(await computeZoneAnalytics(activeZoneId));
     document.getElementById("v8ZoneSelect").onchange = (e) => {
       activeZoneId = e.target.value;
       openMicroMarketModal();
@@ -1242,8 +1496,41 @@ const V8MicroMarkets = (() => {
     };
   }
 
+
+  function matchesClusterAndTowns(rec, clusterId, selectedTowns) {
+    if (!clusterId) return true;
+    const zones = loadZones();
+    const targetZone = zones.find((z) => z.id === clusterId);
+    if (!targetZone) return true;
+
+    const assigned = assignZone(rec, rec, zones);
+    if (!assigned || assigned.id !== targetZone.id) return false;
+
+    if (Array.isArray(selectedTowns) && selectedTowns.length > 0) {
+      const townSet = selectedTowns.map((t) => String(t || "").trim().toLowerCase()).filter(Boolean);
+      if (!townSet.length) return true;
+      const hay = [
+        cleanLocStr(rec.city),
+        cleanLocStr(rec.district),
+        cleanLocStr(rec.branchName),
+        resolveTownLabel(rec, rec, targetZone)
+      ].join(" ").toLowerCase();
+      return townSet.some((tw) => hay.includes(tw));
+    }
+    return true;
+  }
+
+  function getZoneHub(clusterId) {
+    const zones = loadZones();
+    const z = zones.find((x) => x.id === clusterId);
+    if (!z) return { lat: 23.0225, lng: 72.5714 };
+    return { lat: Number(z.hubLat) || 23.0225, lng: Number(z.hubLng) || 72.5714 };
+  }
+
   return {
     loadZones,
+    matchesClusterAndTowns,
+    getZoneHub,
     assignZone,
     openMicroMarketModal,
     parseAndSavePrimaryFile,

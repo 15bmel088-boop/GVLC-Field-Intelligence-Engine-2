@@ -19,7 +19,7 @@ const GVLCMapView = (() => {
     },
     light: {
       name: "Clean Light",
-      url: (z, x, y) => `https://a.basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
+      url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
       attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> • © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
     }
   };
