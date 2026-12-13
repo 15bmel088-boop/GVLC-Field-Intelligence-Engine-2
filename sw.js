@@ -1,4 +1,4 @@
-const CACHE_NAME = "gvlc-field-intelligence-v8-4-1";
+const CACHE_NAME = "gvlc-field-intelligence-v8-4-2";
 const ASSETS = [
   "./",
   "./index.html",

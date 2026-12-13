@@ -1497,6 +1497,61 @@ const V8MicroMarkets = (() => {
   }
 
 
+  // V8.4.2: GPS Hubs for Major Towns (so town filters work even when Excel City is blank/district)
+  const TOWN_GPS_HUBS = {
+    // Central Gujarat
+    "vadodara": { lat: 22.3072, lng: 73.1812, r: 30, aliases: ["baroda"] },
+    "anand": { lat: 22.5645, lng: 72.9289, r: 22 },
+    "nadiad": { lat: 22.6916, lng: 72.8634, r: 22 },
+    "kheda": { lat: 22.7506, lng: 72.6847, r: 22 },
+    "godhra": { lat: 22.7788, lng: 73.6143, r: 30, aliases: ["panchmahal"] },
+    "dahod": { lat: 22.8395, lng: 74.2531, r: 35 },
+    "halol": { lat: 22.5028, lng: 73.4716, r: 20 },
+    // East Ahmedabad
+    "naroda": { lat: 23.0686, lng: 72.6536, r: 6 },
+    "nikol": { lat: 23.0402, lng: 72.6683, r: 6 },
+    "vastral": { lat: 23.0016, lng: 72.6611, r: 6 },
+    "odhav": { lat: 23.0249, lng: 72.6657, r: 6 },
+    "maninagar": { lat: 22.9962, lng: 72.6034, r: 6 },
+    "vatva": { lat: 22.9613, lng: 72.6256, r: 7 },
+    "bapunagar": { lat: 23.0387, lng: 72.6289, r: 5 },
+    "nava naroda": { lat: 23.0660, lng: 72.6710, r: 6 },
+    // West Ahmedabad + North Gujarat
+    "west ahmedabad": { lat: 23.0300, lng: 72.5100, r: 22, isWestAhm: true },
+    "gandhinagar": { lat: 23.2156, lng: 72.6369, r: 22 },
+    "mehsana": { lat: 23.5880, lng: 72.3693, r: 30, aliases: ["mahesana"] },
+    "palanpur": { lat: 24.1724, lng: 72.4346, r: 30, aliases: ["banaskantha"] },
+    "deesa": { lat: 24.2585, lng: 72.1907, r: 28 },
+    "patan": { lat: 23.8493, lng: 72.1266, r: 30 },
+    "himatnagar": { lat: 23.5969, lng: 72.9630, r: 30, aliases: ["himmatnagar", "sabarkantha"] },
+    "modasa": { lat: 23.4628, lng: 73.2988, r: 30, aliases: ["aravalli"] },
+    // Saurashtra + Kutch
+    "rajkot": { lat: 22.3039, lng: 70.8022, r: 35 },
+    "jamnagar": { lat: 22.4707, lng: 70.0577, r: 35 },
+    "bhavnagar": { lat: 21.7645, lng: 72.1519, r: 35 },
+    "junagadh": { lat: 21.5222, lng: 70.4579, r: 35 },
+    "morbi": { lat: 22.8173, lng: 70.8377, r: 30 },
+    "bhuj": { lat: 23.2420, lng: 69.6669, r: 40, aliases: ["kutch", "kachchh"] },
+    "gandhidham": { lat: 23.0753, lng: 70.1337, r: 25, aliases: ["adipur", "kandla"] },
+    "anjar": { lat: 23.1116, lng: 70.0285, r: 20 },
+    // South Gujarat 1
+    "bharuch": { lat: 21.7051, lng: 72.9959, r: 25 },
+    "ankleshwar": { lat: 21.6264, lng: 73.0152, r: 18 },
+    "panoli": { lat: 21.5640, lng: 72.9920, r: 15 },
+    "dahej": { lat: 21.7124, lng: 72.5877, r: 20 },
+    "jambusar": { lat: 22.0544, lng: 72.8024, r: 22 },
+    "rajpipla": { lat: 21.8691, lng: 73.5030, r: 28, aliases: ["narmada"] },
+    // South Gujarat 2
+    "surat": { lat: 21.1702, lng: 72.8311, r: 24 },
+    "navsari": { lat: 20.9467, lng: 72.9520, r: 22 },
+    "bardoli": { lat: 21.1255, lng: 73.1122, r: 20 },
+    "vyara": { lat: 21.1105, lng: 73.3941, r: 25, aliases: ["tapi"] },
+    "valsad": { lat: 20.5992, lng: 72.9342, r: 22 },
+    "kamrej": { lat: 21.2699, lng: 72.9616, r: 14 },
+    "olpad": { lat: 21.3374, lng: 72.7524, r: 16 },
+    "vapi": { lat: 20.3893, lng: 72.9106, r: 22, aliases: ["daman", "silvassa"] }
+  };
+
   function matchesClusterAndTowns(rec, clusterId, selectedTowns) {
     if (!clusterId) return true;
     const zones = loadZones();
@@ -1509,13 +1564,35 @@ const V8MicroMarkets = (() => {
     if (Array.isArray(selectedTowns) && selectedTowns.length > 0) {
       const townSet = selectedTowns.map((t) => String(t || "").trim().toLowerCase()).filter(Boolean);
       if (!townSet.length) return true;
+
+      // Extract record's best GPS coordinate (prioritize Gujarat pin if available)
+      const gjStats = getGujaratGpsStats(rec);
+      const pin0 = gjStats.bestGjPin || ((rec && Array.isArray(rec.groupedPins) && rec.groupedPins[0]) ? rec.groupedPins[0] : null);
+      const lat = Number((pin0 && pin0.lat) || rec.latestLat || rec.primaryLat || rec.lat || 0);
+      const lng = Number((pin0 && pin0.lng) || rec.latestLng || rec.primaryLng || rec.lng || 0);
+      const hasCoords = Boolean(lat && lng);
+
       const hay = [
         cleanLocStr(rec.city),
         cleanLocStr(rec.district),
-        cleanLocStr(rec.branchName),
-        resolveTownLabel(rec, rec, targetZone)
+        cleanLocStr(rec.branchName)
       ].join(" ").toLowerCase();
-      return townSet.some((tw) => hay.includes(tw));
+
+      return townSet.some((tw) => {
+        const hub = TOWN_GPS_HUBS[tw];
+        // 1. GPS proximity match (primary — catches blank/district/village City rows!)
+        if (hasCoords && hub) {
+          if (hub.isWestAhm) {
+            if (lat >= 22.85 && lat <= 23.22 && lng >= 72.35 && lng <= 72.57) return true;
+          } else if (haversineKm(lat, lng, hub.lat, hub.lng) <= hub.r) {
+            return true;
+          }
+        }
+        // 2. Text / alias match (fallback for records without GPS)
+        if (hay.includes(tw)) return true;
+        if (hub && Array.isArray(hub.aliases) && hub.aliases.some((al) => hay.includes(al))) return true;
+        return false;
+      });
     }
     return true;
   }
