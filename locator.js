@@ -371,7 +371,7 @@ const GVLCLocator = (() => {
         memberType: finalMemberType,
         tierPool: tierInfo.pool,
         tierNorm: tierInfo.norm,
-        city: g.city || g.branchName || "",
+        city: GVLCIntegrity.clean(g.city) || GVLCIntegrity.clean(g.branchName) || "",
         branchName: g.branchName,
         zone: g.zone,
         mappedBde: g.mappedBde,
@@ -384,7 +384,7 @@ const GVLCLocator = (() => {
         latestLat: latestSite.lat,
         latestLng: latestSite.lng,
         activeSites,
-        isContractor: activeSites.length > 1,
+        isContractor: activeSites.length >= 4,
         totalScans: g.totalScans,
         qualifyingScans: g.qualifyingScans,
         totalSellingPrice: Number(g.totalSellingPrice.toFixed(2)),
@@ -395,7 +395,7 @@ const GVLCLocator = (() => {
       });
     }
 
-    matched.sort((a, b) => a.latestDistanceKm - b.latestDistanceKm);
+    matched.sort((a, b) => a.nearestDistanceKm - b.nearestDistanceKm);
 
     return {
       results: matched,
@@ -624,6 +624,81 @@ const GVLCLocator = (() => {
     });
   }
 
+  async function buildCompressedZip(filesMap) {
+    const encoder = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const [name, content] of Object.entries(filesMap)) {
+      const nameBytes = encoder.encode(name);
+      const dataBytes = encoder.encode(content);
+      const crc = crc32(dataBytes);
+      const size = dataBytes.length;let payload=dataBytes,method=0;try{if(typeof CompressionStream==='function'){const packed=new Uint8Array(await new Response(new Blob([dataBytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(packed.length<size){payload=packed;method=8;}}}catch(_){/* stored ZIP fallback */}
+
+      const lh = new ArrayBuffer(30 + nameBytes.length);
+      const lv = new DataView(lh);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0, true);
+      lv.setUint16(8, method, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, payload.length, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      new Uint8Array(lh, 30).set(nameBytes);
+
+      localParts.push(new Uint8Array(lh), payload);
+
+      const ch = new ArrayBuffer(46 + nameBytes.length);
+      const cv = new DataView(ch);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0, true);
+      cv.setUint16(10, method, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, payload.length, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      new Uint8Array(ch, 46).set(nameBytes);
+
+      centralParts.push(new Uint8Array(ch));
+      offset += lh.byteLength + payload.length;
+    }
+
+    const cdOffset = offset;
+    let cdSize = 0;
+    centralParts.forEach((p) => (cdSize += p.length));
+    const entryCount = Object.keys(filesMap).length;
+
+    const eocd = new ArrayBuffer(22);
+    const ev = new DataView(eocd);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entryCount, true);
+    ev.setUint16(10, entryCount, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, cdOffset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    });
+  }
+
   function exportResultsToXlsx(results, meta = {}) {
     const headers = [
       "Membership ID",
@@ -779,21 +854,16 @@ const GVLCLocator = (() => {
   const AUTH_SAME_DAY_JUMP_KM = 100;
 
   // V8.2 Option B: Strict Gujarat GPS Boundary (2 buckets: Inside Gujarat vs Outside Gujarat)
-  function isInsideGujaratGps(lat, lng) {
-    if (lat === null || lng === null || (lat === 0 && lng === 0)) return false;
-    if (lat < 20.05 || lat > 24.72 || lng < 68.10 || lng > 74.48) return false;
-    // Exclude NW Rajasthan border (Barmer, Jalore, Sanchore)
-    if (lat > 24.55 && lng < 71.95) return false;
-    return true;
+  function isInsideGujaratGps(lat, lng) {return Field113.inside(lat,lng);
   }
 
   function aggregateScanProfiles(rawRows, colMap, masterLookup = null) {
     const groups = new Map();
-    let globalMaxScanMs = 0;
+    let globalMaxScanMs = 0, globalMinScanMs = Infinity;
     if (colMap.scanDate) {
       for (let i = 0; i < rawRows.length; i++) {
         const ms = XLSXParser.parseDateMs(rawRows[i][colMap.scanDate]);
-        if (ms !== null && ms > globalMaxScanMs) globalMaxScanMs = ms;
+        if(ms!==null){if(ms>globalMaxScanMs)globalMaxScanMs=ms;if(ms<globalMinScanMs)globalMinScanMs=ms;}
       }
     }
     const momentumCutoffMs = globalMaxScanMs > 0 ? (globalMaxScanMs - 90 * 24 * 60 * 60 * 1000) : 0;
@@ -927,6 +997,8 @@ const GVLCLocator = (() => {
       const scanMs = XLSXParser.parseDateMs(rawDate);
       const scanStr = scanMs !== null ? XLSXParser.formatMsToDateStr(scanMs) : XLSXParser.formatExcelDate(rawDate);
 
+      (g.rows113 ||= []).push([scanMs===null?'':Field113.iso(scanMs),inGujaratRow?1:(!rowLat||!rowLng?0:2),sp,seg||'Unclassified',sku,pts,rowLat,rowLng]);
+      if(scanMs!==null){const month=new Date(scanMs).toISOString().slice(0,7);g.auditMonths=g.auditMonths||{};const a=g.auditMonths[month]||(g.auditMonths[month]={scans:0,points:0,digitalScans:0,digitalPoints:0,skus:Object.create(null)});a.scans++;a.points+=pts;if(/^(?:main door )?digital locks?$/i.test(seg.trim())){a.digitalScans++;a.digitalPoints+=pts;}if(sku){const v=a.skus[sku]||(a.skus[sku]={scans:0,points:0});v.scans++;v.points+=pts;}}
       if (scanMs !== null) {
         if (scanMs > globalMaxScanMs) globalMaxScanMs = scanMs;
         if (g.firstScanDateMs === null || scanMs < g.firstScanDateMs) {
@@ -953,6 +1025,9 @@ const GVLCLocator = (() => {
           g.pinMap.set(pKey, p);
         }
         p.count += 1;
+        p.mrp=(p.mrp||0)+sp; p.segments=p.segments||{};
+        if(seg){const sk=Object.prototype.hasOwnProperty.call(p.segments,seg)?p.segments[seg]:{scans:0,mrp:0};sk.scans++;sk.mrp+=sp;Object.defineProperty(p.segments,seg,{value:sk,enumerable:true,writable:true,configurable:true});}
+        if(scanMs!==null){p.datedScans=(p.datedScans||0)+1; p.recentScans=(p.recentScans||0)+(scanMs>=momentumCutoffMs?1:0);const month=new Date(scanMs).toISOString().slice(0,7);p.months=p.months||{};const m=p.months[month]||{scans:0,mrp:0};m.scans++;m.mrp+=sp;p.months[month]=m; p.daySegments=p.daySegments||{}; const day=new Date(scanMs).toISOString().slice(0,10); const bucket=p.daySegments[day]||(p.daySegments[day]=Object.create(null));const skey=String(seg||"unknown").toLowerCase();bucket[skey]=(bucket[skey]||0)+1;}
         if (scanMs !== null && (p.lastDateMs === null || scanMs > p.lastDateMs)) {
           p.lastDateMs = scanMs;
           p.lastDateStr = scanStr;
@@ -996,7 +1071,7 @@ const GVLCLocator = (() => {
           dateStr: latestPin.lastDateStr || "-",
           count: latestPin.count
         });
-        for (let i = 1; i < pins.length && activeSites.length < 6; i++) {
+        for (let i = 1; i < pins.length && activeSites.length < 40; i++) {
           const p = pins[i];
           if (latestPin.lastDateMs && p.lastDateMs && Math.abs(latestPin.lastDateMs - p.lastDateMs) > MULTI_SITE_WINDOW_MS) {
             continue;
@@ -1068,7 +1143,7 @@ const GVLCLocator = (() => {
         .sort((a, b) => b.mrp - a.mrp);
 
       // Keep top 50 pins (prioritizing newest + highest count) so mobile sync stays tiny
-      const compactPins = pins.slice(0, 50);
+      const compactPins = pins;
 
       profiles.push({
         key: g.key,
@@ -1078,7 +1153,7 @@ const GVLCLocator = (() => {
         memberType: g.memberType || "NA",
         tierPool: tierInfo.pool,
         tierNorm: tierInfo.norm,
-        city: g.city || g.branchName || "",
+        city: GVLCIntegrity.clean(g.city) || GVLCIntegrity.clean(g.branchName) || "",
         branchName: g.branchName,
         zone: g.zone,
         mappedBde: g.mappedBde,
@@ -1096,11 +1171,11 @@ const GVLCLocator = (() => {
         latestLat: latestPin ? latestPin.lat : null,
         latestLng: latestPin ? latestPin.lng : null,
         activeSites,
-        isContractor: activeSites.length > 1,
+        isContractor: activeSites.length >= 4,
         productSegments: segmentBreakdown.map((s) => s.segment).sort().join(", "),
         segmentsArr: segmentBreakdown.map((s) => s.segment),
         segmentBreakdown,
-        gjExactTracked: true,
+        gjExactTracked: true, rows113:g.rows113||[],
         gjTotalScans: g.gjTotalScans,
         gjTotalSellingPrice: Number(g.gjTotalSellingPrice.toFixed(2)),
         gjTotalPointsAwarded: Number(g.gjTotalPointsAwarded.toFixed(2)),
@@ -1121,6 +1196,7 @@ const GVLCLocator = (() => {
         outTotalScans: g.outTotalScans,
         outTotalSellingPrice: Number(g.outTotalSellingPrice.toFixed(2)),
         groupedPins: compactPins,
+        auditMonths: g.auditMonths||{},
         singleSpotPct,
         maxSameDayJumpKm,
         authFlags,
@@ -1133,6 +1209,8 @@ const GVLCLocator = (() => {
       profiles,
       rawRowCount: rawRows.length,
       latestScanDateMs: globalMaxScanMs || null,
+      dateFrom: Number.isFinite(globalMinScanMs)?new Date(globalMinScanMs).toISOString().slice(0,10):null,
+      dateTo: globalMaxScanMs?new Date(globalMaxScanMs).toISOString().slice(0,10):null,
       atRiskCount,
       suspiciousCount
     };
@@ -1176,7 +1254,11 @@ const GVLCLocator = (() => {
         const pin = p.groupedPins[j];
         const d = haversineKm(originLat, originLng, pin.lat, pin.lng);
         if (d <= radiusKm) {
-          qualifyingScans += pin.count || 1;
+          let n=pin.count||1;
+          if(fromMs!==null||toMs!==null||filterSegsSet.size){
+            if(fromMs!==null||toMs!==null){if(!pin.daySegments)continue;n=0;for(const [day,segments] of Object.entries(pin.daySegments)){const dt=Date.parse(day);if((fromMs!==null&&dt<fromMs)||(toMs!==null&&dt>toMs))continue;for(const [k,c] of Object.entries(segments))if(!filterSegsSet.size||filterSegsSet.has(k))n+=c;}}
+            else {if(!pin.segments)continue;n=Object.entries(pin.segments).filter(([k])=>filterSegsSet.has(k.toLowerCase())).reduce((a,[,v])=>a+(v.scans||0),0);}
+          } if(!n)continue; qualifyingScans += n;
           if (d < nearestDist) {
             nearestDist = d;
             nearestPin = pin;
@@ -1207,7 +1289,7 @@ const GVLCLocator = (() => {
       });
     }
 
-    matched.sort((a, b) => a.latestDistanceKm - b.latestDistanceKm);
+    matched.sort((a, b) => a.nearestDistanceKm - b.nearestDistanceKm);
     return {
       results: matched,
       totalUniqueMembersInFile: profiles.length,
@@ -1286,6 +1368,112 @@ const GVLCLocator = (() => {
     return enrolled.map((m, idx) => ({ ...m, rank: idx + 1 }));
   }
 
+
+  async function exportMultiSheetXlsx(sheetsList, filename) {
+    // Retain original sheet names and add attribution / interpretation notes.
+    sheetsList = [...sheetsList, {name:"Report_Notes",headers:["Field","Details"],rows:[["Creator","Developed by Akshay Shringi"],["Engine","GVLC v11.3.1"],["Purpose","Supplementary field intelligence only; business decisions remain with the respective teams."],["Date windows","Indicative, based on registered schedules; not instructions or confirmed possession."],["Road geometry","Approximate unless user-validated source geometry supplied."]]}];
+    const filesMap = {};
+    let sheetsXmlTags = "";
+    let relsXmlTags = "";
+    let contentTypesOverrides = "";
+
+    sheetsList.forEach((sh, sIdx) => {
+      const sheetId = sIdx + 1;
+      const safeName = String(sh.name || `Sheet${sheetId}`).replace(/[\\/*?:[\]]/g, "").slice(0, 31);
+      const numSet = sh.numericCols instanceof Set ? sh.numericCols : new Set(sh.numericCols || []);
+      let rowsXml = `<row r="1">`;
+      (sh.headers || []).forEach((h, cIdx) => {
+        const ref = `${colIdxToLetter(cIdx)}1`;
+        rowsXml += `<c r="${ref}" t="inlineStr" s="1"><is><t>${xmlEsc(h)}</t></is></c>`;
+      });
+      rowsXml += `</row>`;
+
+      (sh.rows || []).forEach((vals, rIdx) => {
+        const rowNum = rIdx + 2;
+        rowsXml += `<row r="${rowNum}">`;
+        vals.forEach((v, cIdx) => {
+          const ref = `${colIdxToLetter(cIdx)}${rowNum}`;
+          if ((sh.linkCols||[]).includes(cIdx) && /^https:\/\/www\.google\.com\/(?:maps\/search\/|search\?)/.test(String(v||""))) {
+            const url=String(v).replace(/"/g,'""');
+            rowsXml += `<c r="${ref}" t="str"><f>${xmlEsc(`HYPERLINK("${url}","${url}")`)}</f><v>${xmlEsc(v)}</v></c>`;
+          } else if (numSet.has(cIdx) && v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))) {
+            rowsXml += `<c r="${ref}"><v>${Number(v)}</v></c>`;
+          } else {
+            rowsXml += `<c r="${ref}" t="inlineStr"><is><t>${xmlEsc(v)}</t></is></c>`;
+          }
+        });
+        rowsXml += `</row>`;
+      });
+
+      filesMap[`xl/worksheets/sheet${sheetId}.xml`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+  <sheetData>${rowsXml}</sheetData>
+  ${sh.filter && sh.headers?.length ? `<autoFilter ref="A1:${colIdxToLetter(sh.headers.length-1)}${(sh.rows||[]).length+1}"/>` : ""}
+</worksheet>`;
+
+      sheetsXmlTags += `<sheet name="${xmlEsc(safeName)}" sheetId="${sheetId}" r:id="rId${sheetId}"/>`;
+      relsXmlTags += `<Relationship Id="rId${sheetId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sheetId}.xml"/>`;
+      contentTypesOverrides += `<Override PartName="/xl/worksheets/sheet${sheetId}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
+    });
+
+    const styleRelId = sheetsList.length + 1;
+    filesMap["xl/styles.xml"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF6D0048"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="2">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+  </cellXfs>
+</styleSheet>`;
+
+    filesMap["xl/workbook.xml"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>${sheetsXmlTags}</sheets>
+</workbook>`;
+
+    filesMap["xl/_rels/workbook.xml.rels"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${relsXmlTags}
+  <Relationship Id="rId${styleRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+    filesMap["_rels/.rels"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+    filesMap["[Content_Types].xml"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  ${contentTypesOverrides}
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+
+    const blob = await buildCompressedZip(filesMap);
+    const outName = filename || `GVLC_Export_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = outName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 600);
+    return outName;
+  }
+
   return {
     aggregateScanProfiles,
     searchNearbyFromProfiles,
@@ -1302,6 +1490,7 @@ const GVLCLocator = (() => {
     getCityCentroids,
     rankMembersForGvlcMeet,
     getFilterOptions,
-    exportResultsToXlsx
+    exportResultsToXlsx,
+    exportMultiSheetXlsx
   };
 })();

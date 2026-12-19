@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>GVLC Field Intelligence Engine v8.4 (Mobile &amp; Web)</title>
+  <title>GVLC Field Intelligence Engine v11.3.1 (Mobile &amp; Web)</title>
   <meta name="theme-color" content="#810055" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -20,7 +20,7 @@
         <img src="./icons/icon-192.png" class="brand-logo" alt="Godrej Vishesh Labh Club" />
         <div>
           <h1>GVLC Field Intelligence Engine</h1>
-          <p id="headerSubtitle">Unified Mobile &amp; Web • v8.4</p>
+          <p id="headerSubtitle">Unified Mobile &amp; Web • v11.3.1</p>
         </div>
       </div>
       <div class="header-btns">
@@ -59,24 +59,38 @@
     <!-- V7.0 DATA, REDEMPTIONS, PERSONAL MEET & QR P2P SYNC HUB DRAWER -->
     <section id="syncHubPanel" class="drawer-panel hidden">
       <div class="drawer-header">
-        <div class="drawer-title">📂 v8.4 Unified Data Module (All 7 Reports)</div>
+        <div class="drawer-title">📂 v11.3.1 Unified Data Module (All 7 Reports)</div>
         <button class="btn btn-secondary btn-xs close-drawer-btn" data-target="syncHubPanel">✕</button>
+      </div>
+
+      <!-- V9.4 SMART MULTI-FILE DRAG & DROP (AUTO-DETECT ALL REPORTS) -->
+      <div class="v7-hub-card" style="padding:10px; background:#fff; border:1.5px solid #e9b8d7;">
+        <div id="v94MultiDropZone" class="v94-dropzone">
+          <div class="v94-dropzone-title">⚡ Smart Multi-File Drag &amp; Drop (All Reports at Once)</div>
+          <div class="v94-dropzone-sub">Drop all your Excel/CSV reports (or a <code>.gvlc.gz</code> file) together — auto-detects DSR, Scan Sales, Primary, RERA, Meets, Redemptions, Expiry, Penny Drop, Agencies &amp; Bizom!</div>
+          <div style="margin-top:8px;">
+            <label for="v94MultiDropInput" class="btn btn-primary btn-xs" style="margin:0;">📂 Select Multiple Files (Ctrl+Click)</label>
+            <input type="file" id="v94MultiDropInput" multiple accept=".xlsx,.csv,.gz,.json" class="hidden" />
+          </div>
+          <div id="v94DropProgress" class="muted-note hidden" style="margin-top:6px; font-weight:700; color:#810055;"></div>
+          <div id="v94DropLog" class="v94-drop-log hidden"></div>
+        </div>
       </div>
 
       <!-- 0. V8.1 UNIFIED 6-REPORT UPLOAD CHECKLIST -->
       <div class="v7-hub-card">
         <div class="small-label" style="margin-bottom:6px;">✅ Master Data Upload Checklist (All Modules Auto-Sync)</div>
-        <div id="v8DataChecklist" style="display:flex; flex-direction:column; gap:6px;">
+        <details id="health"><summary style="cursor:pointer;font-weight:bold;color:#00695c">Data Health · v11.3</summary><button id="recheck" class="btn btn-primary btn-sm">Check reports</button><div id="results113"></div></details><div id="v8DataChecklist" style="display:flex; flex-direction:column; gap:6px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
             <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkDsr" disabled /> <span>Detailed Sales Report (DSR)</span></label>
             <label for="masterFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
           </div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
-            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkSales" disabled /> <span>6-Mo Scan Sales Report</span></label>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkSales" disabled /> <span>Scan Sales Report</span></label>
             <label for="locatorFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
           </div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
-            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkPm" disabled /> <span>Personal Meet Report (90d)</span></label>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v8ChkPm" disabled /> <span>Personal Meet Report (3 months)</span></label>
             <label for="v7PmMultiInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
           </div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fdf9fb; border:1px solid #ead1e1; border-radius:7px;">
@@ -96,6 +110,32 @@
             <label for="v8PrimaryFileInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Upload</label>
             <input type="file" id="v8PrimaryFileInput" accept=".xlsx,.csv" class="hidden" />
           </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#f0fdfa; border:1px solid #99f6e4; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v9ChkRera" disabled /> <span>RERA B2B Projects (Layer 2: Builder Pipeline)</span></label>
+            <label for="v9ReraFileInput" class="btn btn-primary btn-xs" style="margin:0; background:#0f766e;">🏗️ Upload</label>
+            <input type="file" id="v9ReraFileInput" accept=".xlsx,.csv" class="hidden" />
+          </div>
+          <div style="padding:7px 8px; background:linear-gradient(135deg,#eff6ff,#fdf2f8); border:1.5px solid #93c5fd; border-radius:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+              <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:#1e3a8a; margin:0;"><input type="checkbox" id="v96ChkGujRera" disabled /> <span>📡 Live GujRERA Map Pins (Road Ranker)</span></label>
+              <div style="display:flex; gap:4px;">
+                <button type="button" id="v96OpenGujReraBtn" class="btn btn-secondary btn-xs" style="margin:0;" title="Open GujRERA Public Map">🌐 Map</button>
+                <button type="button" id="v96ImportGujReraBtn" class="btn btn-primary btn-xs" style="margin:0; background:#1e3a8a;">📥 Sync</button>
+                <button type="button" id="v98ExportKamXlsxBtn" class="btn btn-whatsapp btn-xs" style="margin:0;" title="Export KAM (B2B) &amp; B2C Excel">📊 Excel</button>
+              </div>
+            </div>
+            <div id="v96GujReraStatus" style="font-size:10.5px; color:#334155; margin-top:4px;">Open GujRERA Map → Pick District → Click Filter → Tap <strong>📥 Sync Pins</strong> to auto-rank top roads!</div>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#f5f3ff; border:1px dashed #c4b5fd; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v9ChkBizom" disabled /> <span>Bizom Retailers Geo-Tagging <em style="font-weight:400; color:#6d28d9;">(Optional / Future-Ready)</em></span></label>
+            <label for="v9BizomFileInput" class="btn btn-primary btn-xs" style="margin:0; background:#6d28d9;">🏪 Upload</label>
+            <input type="file" id="v9BizomFileInput" accept=".xlsx,.csv" class="hidden" />
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; background:#fefce8; border:1px dashed #eab308; border-radius:7px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0;"><input type="checkbox" id="v92ChkAgencies" disabled /> <span>Local OOH Agencies &amp; Hubs <em style="font-weight:400; color:#a16207;">(Optional • Pan-India)</em></span></label>
+            <label for="v92AgenciesFileInput" class="btn btn-primary btn-xs" style="margin:0; background:#ca8a04;">📢 Upload</label>
+            <input type="file" id="v92AgenciesFileInput" accept=".xlsx,.csv" class="hidden" />
+          </div>
         </div>
         <div id="v8ChecklistSummary" class="muted-note" style="margin-top:6px;">0 / 7 reports loaded. Upload files here—no space used inside individual tabs.</div>
       </div>
@@ -105,18 +145,19 @@
         <div class="small-label">📦 1-File Full Sync (.gvlc.gz • All 7 Reports • Zero Cloud)</div>
         <div id="v8FreshnessWatermark" class="master-status" style="margin:5px 0 7px; font-size:11.5px;">📅 Scan Data: Checking local database...</div>
         <div class="input-actions" style="margin-top:4px;">
-          <button type="button" id="v7ExportGzBtn" class="btn btn-primary btn-sm">⬇️ Export .gvlc.gz (Desktop)</button>
-          <label for="v7ImportGzInput" class="btn btn-whatsapp btn-sm" style="margin:0;">⬆️ Import .gvlc.gz (Mobile)</label>
+          <button type="button" id="v7ExportGzBtn" class="btn btn-primary btn-sm">⬇️ Export .gvlc.gz</button>
+          <label for="v7ImportGzInput" class="btn btn-whatsapp btn-sm" style="margin:0;">⬆️ Import .gvlc.gz</label>
           <input type="file" id="v7ImportGzInput" accept=".gz,.json" class="hidden" />
         </div>
         <div class="v7-sync-prog-track"><div id="v7SyncProgFill" class="v7-sync-prog-fill"></div></div>
-        <div id="v7SyncStatusText" class="muted-note">Bundles DSR, 6-Mo Scan Sales, Personal Meets, Redemptions, Penny Drop &amp; Point Expiry into 1 lightweight file (1–3 MB).</div>
+        <div id="v7SyncStatusText" class="muted-note">Backup includes database stores, media and GVLC settings. Older snapshots supported. Contains confidential data; store securely.</div>
       </div>
 
+      <details class="v7-hub-card"><summary>📱 Experimental QR snapshot transfer</summary><p class="muted-note">Requires compatible v11 receiver and company-authorized external PeerJS signaling / WebRTC. Full replacement, not a two-way merge. Export a secure backup first; no personal data is sent to the signaling server. Do not use on restricted networks. Mobile PWA release is deferred.</p><button type="button" id="v7QrSendBtn" class="btn btn-secondary btn-sm">Generate QR / pairing code</button><div id="v7QrCodeDisplay" class="muted-note"></div><canvas id="v7QrCanvas" class="hidden" style="max-width:180px;height:auto"></canvas><label>Receiver pairing code <input id="v7QrCodeInput" autocomplete="off" placeholder="GVLC-…" /></label><button type="button" id="v7QrConnectBtn" class="btn btn-secondary btn-sm">Connect receiver</button><button type="button" id="v7QrCamScanBtn" class="btn btn-secondary btn-sm">Scan QR (supported browser)</button><video id="v7QrVideo" class="hidden" playsinline style="max-width:100%"></video></details>
       <!-- 2. QUARTERLY / 3-SLOT PERSONAL MEET REPORTS -->
       <div class="v7-hub-card">
         <div class="reply-header" style="margin-bottom:5px;">
-          <span class="small-label" style="margin:0;">🤝 Personal Meet Reports (Rolling 90d)</span>
+          <span class="small-label" style="margin:0;">🤝 Personal Meet Reports (3 calendar months)</span>
           <label for="v7PmMultiInput" class="btn btn-primary btn-xs" style="margin:0;">📁 Multi-Sheet Upload</label>
           <input type="file" id="v7PmMultiInput" accept=".xlsx,.csv" class="hidden" />
         </div>
@@ -172,7 +213,7 @@
           <label>Enrollment Date <select id="mapMasterEnrollDate"></select></label>
           <label>First Scan Date <select id="mapMasterFirstScanDate"></select></label>
           <label>Total Points Earned <select id="mapMasterPointsEarned"></select></label>
-          <label>Bank Verification Status <select id="mapMasterBank"></select></label>
+          <label>Bank status · WhatsApp replies only<select hidden disabled id="mapMasterBank"></select></label>
           <label style="grid-column: span 2;">First Login Date (Optional) <select id="mapMasterFirstLogin"></select></label>
         </div>
         <button id="confirmMasterImportBtn" class="btn btn-primary btn-full" style="margin-top:10px;">✅ Import All Accounts</button>
@@ -201,7 +242,7 @@
         <button id="saveSettingsBtn" class="btn btn-primary">💾 Save Settings</button>
         <button id="resetDailyCounterBtn" class="btn btn-secondary">↺ Reset Today's Count</button>
       </div>
-      <small class="muted-note" id="offlineBadge">✅ v8.4 100% Offline Suite — Zero External CDNs, Zero Paid/AI APIs, Local IndexedDB Storage.</small>
+      <small class="muted-note" id="offlineBadge">✅ v11.3.1 Local-first Suite — Zero External CDNs, Zero Paid/AI APIs, Local IndexedDB Storage.</small>
     </section>
 
     <div class="workspace-body">
@@ -264,11 +305,24 @@
                     <strong>❌ Bank Rejected</strong>
                     <span>Photo has "Rejected" / "अस्वीकृत"</span>
                   </button>
+                  <button class="scenario-btn" data-scenario="bank_rejection_request">
+                    <strong>🔄 Bank Rejection Req</strong>
+                    <span>Reject old bank to add new</span>
+                  </button>
                   <button class="scenario-btn" data-scenario="penny_drop_confirmed">
                     <strong>💰 Penny Drop OK</strong>
                     <span>SMS has "CASHFREE"</span>
                   </button>
+                  <button class="scenario-btn" data-scenario="app_permission">
+                    <strong>📷 Permission Error</strong>
+                    <span>"Permission Not Granted"</span>
+                  </button>
                 </div>
+                <details id="moreQueryScenarios" open style="margin-top:10px;">
+                  <summary style="cursor:pointer;color:var(--gvlc-primary);font-weight:700;font-size:12px;">📚 More scenarios from Script Library</summary>
+                  <input id="queryScenarioSearch" class="search-input" type="search" placeholder="Search e.g. QR, OTP, points, KYC, bank…" aria-label="Search additional scenarios" style="width:100%;margin:8px 0;box-sizing:border-box;" />
+                  <div id="additionalQueryScenarios"></div>
+                </details>
                 <div class="meta-row" style="margin-top:8px;">
                   <div class="meta-col">
                     <label for="scriptOverrideSelect">Or Choose Any Standard Script</label>
@@ -686,11 +740,11 @@
               </select>
             </label>
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; font-size:11.5px;">
-            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="plat" checked />Platinum</label>
-            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="gold" checked />Gold</label>
-            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="silv" checked />Silver</label>
-            <label style="display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" class="v8-exp-tier-chk" value="other" checked />Other</label>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:6px; font-size:11.5px;">
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="v8-exp-tier-chk" value="plat" checked /><span>Platinum <strong id="v93ExpCntPlat">(0)</strong></span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="v8-exp-tier-chk" value="gold" checked /><span>Gold <strong id="v93ExpCntGold">(0)</strong></span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="v8-exp-tier-chk" value="silv" checked /><span>Silver <strong id="v93ExpCntSilv">(0)</strong></span></label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="v8-exp-tier-chk" value="other" checked /><span>Other <strong id="v93ExpCntOther">(0)</strong></span></label>
           </div>
           <input type="text" id="expirySearchInput" placeholder="Filter by Name, GVLC ID, or Mobile..." />
         </div>
@@ -1067,7 +1121,7 @@
             <button class="pill-btn loc-visit-filter active" data-vfilter="all">All</button>
             <button class="pill-btn loc-visit-filter" data-vfilter="not_met">Not Met Yet</button>
             <button class="pill-btn loc-visit-filter" data-vfilter="met">Already Met</button>
-            <button class="pill-btn loc-visit-filter" data-vfilter="revisit">🔔 Due for Revisit (90d+)</button>
+            <button class="pill-btn loc-visit-filter" data-vfilter="revisit">🔔 Due for Revisit (3 months)</button>
             <button class="pill-btn loc-visit-filter" data-vfilter="at_risk">⚠️ At-Risk (45d+)</button>
             <button class="pill-btn loc-visit-filter" data-vfilter="suspicious">🚩 Audit Flag</button>
           </div>
@@ -1076,6 +1130,11 @@
         <div id="locatorSummaryBox" class="master-status hidden" style="margin-bottom:8px;"></div>
         <div id="locatorMapContainer" class="hidden"></div>
         <div id="locatorResultsContainer" class="queue-list"></div>
+      </main>
+
+      <!-- TAB 7: KAM PRE-SALES RADAR & B2C HANDOVER (v11.3.1) -->
+      <main id="tab-kam" class="tab-content hidden">
+        <div id="kamModuleRoot"></div>
       </main>
     </div>
 
@@ -1109,7 +1168,7 @@
     </div>
 
     <!-- BRAND SIGNATURE STRIP -->
-    <div class="brand-credit" id="footerBrandText">Crafted by Akshay Shringi • Designed in Ahmedabad • GVLC Field Intelligence Engine v8.4</div>
+    <div class="brand-credit" id="footerBrandText">Developed by Akshay Shringi • Designed in Ahmedabad • GVLC Field Intelligence Engine v11.3.1</div>
 
     <!-- UNIFIED 6-TAB NAVIGATION (Bottom Bar on Mobile, Left Sidebar on Desktop >=900px) -->
     <nav class="bottom-nav">
@@ -1119,6 +1178,7 @@
       <button class="nav-btn" data-tab="ekyc"><span class="tab-ico">🪪</span><span>eKYC</span></button>
       <button class="nav-btn" data-tab="engagement"><span class="tab-ico">🤝</span><span>Meets</span></button>
       <button class="nav-btn" data-tab="locator"><span class="tab-ico">📍</span><span>Locator</span></button>
+      <button class="nav-btn" data-tab="kam"><span class="tab-ico">🏢</span><span>KAM</span></button>
     </nav>
   </div>
 
@@ -1151,7 +1211,11 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="./xlsx-parser.js"></script>
-  <script src="./db.js"></script>
+  <script src="./rera-integrity.js"></script>
+  <script src="./rera-directory.js"></script>
+  <script src="./rera-opportunity.js"></script>
+  <script src="./gujarat.js"></script><script src="./period.js"></script><script src="./db.js"></script>
+  <script src="./v11-core.js"></script>
   <script src="./scripts.js"></script>
   <script src="./locator.js"></script>
   <script src="./quick-add.js"></script>
@@ -1159,6 +1223,8 @@
   <script src="./map-view.js"></script>
   <script src="./v7-intelligence.js"></script>
   <script src="./v8-micromarkets.js"></script>
+  <script src="./kam-module.js"></script>
   <script src="./app.js"></script>
+  <script src="./v11-ui.js"></script><script src="./health.js"></script>
 </body>
 </html>

@@ -14,64 +14,21 @@ const GVLCv7 = (() => {
     const gid = String((member && (member.gvlcId || member.membershipId)) || "").trim().toUpperCase();
     const mob = XLSXParser.normalizePhone((member && member.mobile) || "");
 
-    // Priority 1: Redemption Report — ANY BANK TRANSFER row proves bank account is verified
-    let hasBankTransfer = false;
-    if (Array.isArray(redemptionsList)) {
-      hasBankTransfer = redemptionsList.some((r) => r.isBankTransfer);
-    } else {
-      if (gid && bankVerifiedCache.ids.has(gid)) hasBankTransfer = true;
-      else if (mob && bankVerifiedCache.mobiles.has(mob)) hasBankTransfer = true;
-    }
-    if (hasBankTransfer) {
-      return {
-        label: "Verified (Bank Transfer)",
-        shortLabel: "Verified",
-        tone: "ok",
-        source: "redemption",
-        actionScript: null
-      };
-    }
-
-    // Priority 2: Detailed Sales Report Bank Verification column
-    const rawDsr = String((member && member.bankStatus) || "").trim();
-    if (rawDsr) {
-      const s = rawDsr.toLowerCase();
-      if ((s.includes("verif") || s.includes("approv") || s === "yes" || s === "done") && !s.includes("not") && !s.includes("unverif") && !s.includes("pending")) {
-        return { label: rawDsr, shortLabel: "Verified", tone: "ok", source: "dsr", actionScript: null };
-      }
-      if (s.includes("reject") || s.includes("fail") || s.includes("disapprov")) {
-        return { label: rawDsr, shortLabel: "Rejected", tone: "bad", source: "dsr", actionScript: "bank_rejection" };
-      }
-      if (s.includes("pending") || s.includes("submit") || s.includes("review")) {
-        return { label: rawDsr, shortLabel: "Pending", tone: "warn", source: "dsr", actionScript: "bank_verification" };
-      }
-      if (s.includes("not") || s === "no" || s === "na" || s === "-") {
-        return { label: rawDsr, shortLabel: "Not Submitted", tone: "muted", source: "dsr", actionScript: "bank_verification" };
-      }
-      return { label: rawDsr, shortLabel: rawDsr, tone: "warn", source: "dsr", actionScript: "bank_verification" };
-    }
-
-    // Priority 3: Fallback
-    return {
-      label: "Bank detail data not available",
-      shortLabel: "Data N/A",
-      tone: "muted",
-      source: "none",
-      actionScript: null
-    };
+    // Historical successful transfer evidence; explicit DSR status takes priority.
+    return Field113.bank(gid);
   }
 
   function classifySimpleYesNo(val) {
     const s = String(val || "").trim().toLowerCase();
     if (!s || s === "-" || s === "na" || s === "n/a") return { text: "N/A", tone: "muted" };
-    if (s === "yes" || s === "y" || s === "true" || s.includes("verif") || s.includes("approv")) return { text: "Yes", tone: "ok" };
+    if (GVLC11.status(val)==="Verified") return { text: "Yes", tone: "ok" };
     return { text: "No", tone: "bad" };
   }
 
   function classifyKycPill(val) {
     const raw = String(val || "").trim();
     const s = raw.toLowerCase();
-    if (!s || s === "-" || s === "na" || s === "no" || s.includes("not submit")) return { text: raw || "Not Submitted", tone: "muted" };
+    if (!s || s === "-" || s === "na" || s === "no" || s.includes("not submit")) return { text: raw || "Unknown", tone: "muted" };
     if (s.includes("reject") || s.includes("fail")) return { text: raw, tone: "bad" };
     if ((s.includes("verif") || s.includes("approv") || s === "yes") && !s.includes("not") && !s.includes("pending")) return { text: raw, tone: "ok" };
     return { text: raw || "Pending", tone: "warn" };
@@ -193,11 +150,12 @@ const GVLCv7 = (() => {
     }
 
     const daysAgo = Math.max(0, Math.floor((Date.now() - bestMs) / (24 * 60 * 60 * 1000)));
-    const isDueRevisit = daysAgo > 90;
-    const count90d = (pmEntry ? pmEntry.count90d : 0) + (manualMs !== null && daysAgo <= 90 && source === "manual" ? 1 : 0);
+    const due = GVLC11.monthShift(new Date(bestMs).toISOString().slice(0,10),3);
+    const isDueRevisit = GVLCOpportunity.today() >= due;
+    const count90d = (pmEntry ? pmEntry.count90d : 0) + (manualMs !== null && !isDueRevisit && source === "manual" ? 1 : 0);
 
     return {
-      isMet: true,
+      isMet: true, nextEligible:due,
       isDueRevisit,
       daysAgo,
       submittedBy,
@@ -509,9 +467,10 @@ const GVLCv7 = (() => {
     const redemptions = await MasterDB.getAllRedemptions();
     const manualVisits = await MasterDB.getAllVisitsMap();
 
+    const expiryBalance = GVLC11.balanceIndex((await MasterDB.getPointExpiryList())?.items||[]);
     const redeemedIds = new Set();
     const redeemedMobs = new Set();
-    redemptions.forEach((r) => {
+    redemptions.filter(r=>/^(delivered|completed|success(?:ful)?)$/i.test(String(r.status||"").trim())).forEach((r) => {
       if (r.gvlcId) redeemedIds.add(String(r.gvlcId).trim().toUpperCase());
       if (r.mobile) redeemedMobs.add(XLSXParser.normalizePhone(r.mobile));
     });
@@ -544,7 +503,8 @@ const GVLCv7 = (() => {
       if ((gid && redeemedIds.has(gid)) || (mob && redeemedMobs.has(mob))) continue;
 
       const dsr = (gid && dsrById.get(gid)) || (mob && dsrByMob.get(mob)) || null;
-      const totalPts = Math.round(Math.max(Number(p.totalPointsAwarded) || 0, Number(dsr && dsr.pointsEarned) || 0));
+      const totalPts = GVLC11.balanceFor(expiryBalance,gid,mob);
+      if(totalPts===null) continue;
       if (totalPts < minPoints) continue;
 
       const finalMob = mob || (dsr && dsr.mobile) || "";
@@ -601,16 +561,16 @@ const GVLCv7 = (() => {
           actionScript = "bde_verification";
           actionLabel = "💬 Send /bde Cleared";
         }
-      } else if (totalPts >= 5000 && bankInfo.source === "dsr" && bankInfo.tone !== "ok") {
+      } else if (totalPts >= 5000 && bankInfo.tone !== "ok") {
         blockerCode = "bank";
         blockerTone = bankInfo.tone === "bad" ? "bad" : "warn";
         blockerLabel = `Bank ${bankInfo.shortLabel}`;
         actionScript = bankInfo.actionScript || "bank_verification";
         actionLabel = actionScript === "bank_rejection" ? "💬 Send /bankrej Guide" : "💬 Send /bank Update";
-      } else if (!visitInfo.isMet) {
+      } else if (!visitInfo.isMet || visitInfo.isDueRevisit) {
         blockerCode = "pmeet";
         blockerTone = "warn";
-        blockerLabel = "No Personal Meet in 90d Report";
+        blockerLabel = "No Personal Meet in 3-month window";
         actionScript = "personal_meet";
         actionLabel = "💬 Send /personalmeet";
       }
@@ -648,14 +608,14 @@ const GVLCv7 = (() => {
     };
     const headers = [
       "GVLC ID", "Carpenter Name", "Mobile", "Tier", "City", "Mapped BDE",
-      "Earned Points", "Eligibility", "Last Scan Date", "Days Silent", "Activity", "Primary Blocker"
+      "Reported current points", "Eligibility", "Last Scan Date", "Days Silent", "Activity", "Primary Blocker", "Report creator"
     ];
     const lines = [headers.map(esc).join(",")];
     rows.forEach((r) => {
       lines.push([
         r.membershipId, r.carpenterName, r.mobile, r.memberType, r.city, r.bde,
         r.totalPts, r.eligLabel, r.lastScanDateStr, r.daysSilent,
-        r.isStopped ? "Stopped (>30d)" : "Active (<=30d)", r.blockerLabel
+        r.isStopped ? "Stopped (>30d)" : "Active (<=30d)", r.blockerLabel, "Developed by Akshay Shringi"
       ].map(esc).join(","));
     });
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
@@ -738,7 +698,7 @@ const GVLCv7 = (() => {
         <button type="button" class="pill-btn res-blk-btn ${rescueState.blocker === "ekyc" ? "active" : ""}" data-blk="ekyc">🪪 eKYC (${cnts.ekyc})</button>
         <button type="button" class="pill-btn res-blk-btn ${rescueState.blocker === "ccbde" ? "active" : ""}" data-blk="ccbde">🔐 CC/BDE (${cnts.ccbde})</button>
         <button type="button" class="pill-btn res-blk-btn ${rescueState.blocker === "bank" ? "active" : ""}" data-blk="bank">🏦 Bank (${cnts.bank})</button>
-        <button type="button" class="pill-btn res-blk-btn ${rescueState.blocker === "pmeet" ? "active" : ""}" data-blk="pmeet">🤝 Meet 90d (${cnts.pmeet})</button>
+        <button type="button" class="pill-btn res-blk-btn ${rescueState.blocker === "pmeet" ? "active" : ""}" data-blk="pmeet">🤝 Meet 3 mo (${cnts.pmeet})</button>
         <button type="button" class="pill-btn res-blk-btn ${rescueState.blocker === "ready" ? "active" : ""}" data-blk="ready">✅ Ready (${cnts.ready})</button>
       </div>
     `;
@@ -815,8 +775,11 @@ const GVLCv7 = (() => {
     const cleanMob = XLSXParser.normalizePhone(mobile || "");
 
     let member = null;
-    if (cleanMob) member = await MasterDB.findByMobile(cleanMob);
-    if (!member && cleanId) member = await MasterDB.findByGvlcId(cleanId);
+    if (cleanId) member = await MasterDB.findByGvlcId(cleanId);
+    const mobileMember = cleanMob ? await MasterDB.findByMobile(cleanMob) : null;
+    if(member && mobileMember && String(member.gvlcId).toUpperCase()!==String(mobileMember.gvlcId).toUpperCase()){bodyEl.textContent="Member ID and mobile resolve to different accounts. Review identity.";return;}
+    if(!member && !cleanId)member=mobileMember;
+    if(!member && cleanId && mobileMember){bodyEl.textContent="GVLC ID not matched; verify identity.";return;}
 
     const finalId = (member && member.gvlcId) || cleanId;
     const finalMob = (member && member.mobile) || cleanMob;
@@ -838,10 +801,10 @@ const GVLCv7 = (() => {
       const flagPills = [];
       if (scanProf.isSuspicious) {
         (scanProf.authFlags || []).forEach((fl) => {
-          flagPills.push(`<div class="v7-audit-alert bad">🚩 <strong>Red Flag:</strong> ${escapeHtml(fl)}</div>`);
+          flagPills.push(`<div class="v7-audit-alert bad">⚠️ <strong>Review signal:</strong> ${escapeHtml(fl)}</div>`);
         });
       } else if (scanProf.gpsScanCount > 0) {
-        flagPills.push(`<div class="v7-audit-alert ok">✅ <strong>Genuine Scan Pattern</strong> (${scanProf.groupedPins.length} distinct GPS spot(s) • Max single-spot: ${scanProf.singleSpotPct}% • Max same-day jump: ${scanProf.maxSameDayJumpKm} km)</div>`);
+        flagPills.push(`<div class="v7-audit-alert ok">✅ <strong>No legacy anomaly flag</strong> (${scanProf.groupedPins.length} distinct GPS spot(s) • Max single-spot: ${scanProf.singleSpotPct}% • Max same-day jump: ${scanProf.maxSameDayJumpKm} km)</div>`);
       }
       if (scanProf.isAtRisk) {
         flagPills.push(`<div class="v7-audit-alert warn">⚠️ <strong>At-Risk High-Value Carpenter:</strong> Silent &gt;45 days (Last scan: ${escapeHtml(scanProf.lastScanDateStr)})</div>`);
@@ -922,7 +885,7 @@ const GVLCv7 = (() => {
         <div><span>First Scan</span><strong>${escapeHtml(firstScanStr)}</strong></div>
         <div><span>Latest Scan</span><strong>${escapeHtml(lastScanStr)}</strong></div>
         <div><span>City / BDE</span><strong>${escapeHtml(cityStr)} / ${escapeHtml(bdeStr)}</strong></div>
-        <div><span>Last Meet (90d: ${visitInfo.count90d})</span><strong>${escapeHtml(lastMeetLabel)}</strong></div>
+        <div><span>Next eligible ${visitInfo.nextEligible||"—"} · Last meet</span><strong>${escapeHtml(lastMeetLabel)}</strong></div>
       </div>
 
       ${scanProf ? `
@@ -942,6 +905,7 @@ const GVLCv7 = (() => {
       ${meetHistoryHtml}
     `;
 
+    await GVLC11UI.appendProfile(bodyEl, finalId, finalMob, member, scanProf, redemptions, visitInfo);
     const waBtn = document.getElementById("v7ProfWaBtn");
     if (waBtn) waBtn.onclick = () => openNativeWhatsApp(finalMob, "");
 
@@ -1204,7 +1168,7 @@ const GVLCv7 = (() => {
     activeSyncWs = null;
   }
 
-  async function buildFullSyncSnapshot() {
+  async function buildFullSyncSnapshot(fullFile=false) {
     const members = await MasterDB.getAllMembers();
     const scanProfiles = await MasterDB.getAllScanProfiles();
     const personalMeets = await MasterDB.getAllPersonalMeets();
@@ -1212,6 +1176,10 @@ const GVLCv7 = (() => {
     const pennyDropMeta = await MasterDB.getPennyDropList();
     const pointExpiryMeta = await MasterDB.getPointExpiryList();
     const primarySalesMeta = (typeof V8MicroMarkets !== "undefined") ? await V8MicroMarkets.getPrimarySalesData() : null;
+    const reraMeta = (typeof V8MicroMarkets !== "undefined") ? await V8MicroMarkets.loadReraData() : null;
+    const bizomMeta = (typeof V8MicroMarkets !== "undefined") ? await V8MicroMarkets.loadBizomData() : null;
+    const agenciesMeta = (typeof V8MicroMarkets !== "undefined") ? await V8MicroMarkets.loadAgenciesData() : null;
+    const liveGujReraMeta = (typeof V8MicroMarkets !== "undefined") ? await V8MicroMarkets.loadLiveGujReraData() : null;
     const meta = {
       masterInfo: await MasterDB.getMasterInfo(),
       scanInfo: await MasterDB.getScanProfilesInfo(),
@@ -1219,53 +1187,55 @@ const GVLCv7 = (() => {
       redInfo: await MasterDB.getRedemptionsInfo(),
       pennyDropMeta,
       pointExpiryMeta,
-      primarySalesMeta
+      primarySalesMeta,
+      reraMeta,
+      bizomMeta,
+      agenciesMeta,
+      liveGujReraMeta
     };
-    return { version: "8.4", exportedAt: Date.now(), meta, members, scanProfiles, personalMeets, redemptions };
+    const snap={version:"8.9",exportedAt:Date.now(),meta,members,scanProfiles,personalMeets,redemptions};
+    if(fullFile){
+      const stores=await MasterDB.exportStores();
+      // Serialize Blob attachments explicitly, since JSON.stringify(Blob) loses bytes.
+      for(const row of stores.media_assets||[]){if(row.blob instanceof Blob){const bytes=new Uint8Array(await row.blob.arrayBuffer());let str="";for(let i=0;i<bytes.length;i+=32768)str+=String.fromCharCode(...bytes.subarray(i,i+32768));row.blob={gvlcBase64:btoa(str),type:row.blob.type};}}
+      const settings={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith("gvlc_"))settings[k]=localStorage.getItem(k);}
+      snap.version="10.8";snap.stores=stores;snap.settings=settings;
+      // Keep legacy arrays for previous-reader compatibility; new reader uses consistent store snapshot.
+      snap.members=stores.members;snap.scanProfiles=stores.scan_profiles;snap.personalMeets=stores.personal_meets;snap.redemptions=stores.redemptions;
+    }return snap;
   }
 
   async function applyFullSyncSnapshot(snap, onProgress) {
-    const datasets = [
-      { store: MasterDB.STORE_MEMBERS, rows: snap.members || [], label: "DSR Accounts" },
-      { store: MasterDB.STORE_SCAN_PROFILES, rows: snap.scanProfiles || [], label: "Scan Profiles" },
-      { store: MasterDB.STORE_PERSONAL_MEETS, rows: snap.personalMeets || [], label: "Personal Meets" },
-      { store: MasterDB.STORE_REDEMPTIONS, rows: snap.redemptions || [], label: "Redemptions" }
-    ];
-    const totalRows = datasets.reduce((acc, d) => acc + d.rows.length, 0);
-    let done = 0;
-
-    for (const d of datasets) {
-      await MasterDB.clearStore(d.store);
-      for (let i = 0; i < d.rows.length; i += CHUNK_SIZE) {
-        const slice = d.rows.slice(i, i + CHUNK_SIZE);
-        await MasterDB.putBatch(d.store, slice, CHUNK_SIZE);
-        done += slice.length;
-        if (onProgress) onProgress(done, totalRows, `Saving ${d.label}...`);
-      }
+    if(!snap||typeof snap!=="object"||!["members","scanProfiles","personalMeets","redemptions"].every(k=>Array.isArray(snap[k])))throw Error("Invalid GVLC snapshot — required datasets missing");
+    let stores={members:snap.members,scan_profiles:snap.scanProfiles,personal_meets:snap.personalMeets,redemptions:snap.redemptions};
+    const patch=[];const meta=snap.meta||{};
+    if(snap.stores){
+      const expected=["meta","members","scan_profiles","personal_meets","redemptions","visit_history","engagement_meets","enroll_queue","media_assets"];
+      if(!expected.every(k=>Array.isArray(snap.stores[k])))throw Error("Incomplete v10.8 store backup");
+      stores=snap.stores;
+      for(const row of stores.media_assets){if(row.blob?.gvlcBase64!==undefined){const bytes=Uint8Array.from(atob(row.blob.gvlcBase64),c=>c.charCodeAt(0));row.blob=new Blob([bytes],{type:row.blob.type||"application/octet-stream"});}else if(row.blob&&!(row.blob instanceof Blob))throw Error("Invalid media asset");}
+    }else{
+      const pairs={masterInfo:"master_info",scanInfo:"scan_profiles_info",redInfo:"redemptions_info",pennyDropMeta:"penny_drop_list",pointExpiryMeta:"point_expiry_list",primarySalesMeta:"primary_sales_v82",reraMeta:"rera_projects_v90",bizomMeta:"bizom_retailers_v90",agenciesMeta:"local_agencies_hubs_v92",liveGujReraMeta:"gujrera_live_pins_v96"};
+      for(const [k,key] of Object.entries(pairs))if(meta[k]&&typeof meta[k]==="object")patch.push({...meta[k],key});
+      if(meta.pmSlots)patch.push({key:"personal_meet_slots",slots:meta.pmSlots});
     }
-
-    if (snap.meta) {
-      if (snap.meta.masterInfo) await MasterDB.putMeta("master_info", snap.meta.masterInfo);
-      if (snap.meta.scanInfo) await MasterDB.putMeta("scan_profiles_info", snap.meta.scanInfo);
-      if (snap.meta.pmSlots) await MasterDB.putMeta("personal_meet_slots", { slots: snap.meta.pmSlots });
-      if (snap.meta.redInfo) await MasterDB.putMeta("redemptions_info", snap.meta.redInfo);
-      if (snap.meta.pennyDropMeta && Array.isArray(snap.meta.pennyDropMeta.items)) {
-        await MasterDB.savePennyDropList(snap.meta.pennyDropMeta.items, snap.meta.pennyDropMeta.fileName || "Synced Penny Drop");
-      }
-      if (snap.meta.pointExpiryMeta && Array.isArray(snap.meta.pointExpiryMeta.items)) {
-        await MasterDB.savePointExpiryList(snap.meta.pointExpiryMeta.items, snap.meta.pointExpiryMeta.fileName || "Synced Point Expiry");
-      }
-      if (snap.meta.primarySalesMeta && typeof V8MicroMarkets !== "undefined") {
-        await V8MicroMarkets.savePrimarySalesData(snap.meta.primarySalesMeta);
-      }
-    }
+    const fixMeta=(key,fn)=>{const row=(stores.meta||patch).find(x=>x.key===key);if(row)fn(row);};
+    fixMeta("master_info",x=>x.count=stores.members.length);
+    fixMeta("scan_profiles_info",x=>x.profileCount=stores.scan_profiles.length);
+    fixMeta("redemptions_info",x=>{x.count=stores.redemptions.length;x.bankCount=stores.redemptions.filter(r=>r.isBankTransfer).length;});
+    fixMeta("personal_meet_slots",x=>{for(const [k,v] of Object.entries(x.slots||{}))v.count=stores.personal_meets.filter(r=>r.slotKey===k).length;});
+    fixMeta("gujrera_live_pins_v96",x=>{const m=x.value||x;if(Array.isArray(m.pins)){m.totalPins=m.pins.length;m.withIdCount=m.pins.filter(GVLCIntegrity.id).length;m.enrichedCount=m.pins.filter(p=>p[5]||p[6]).length;}});
+    const total=Object.values(stores).reduce((n,rows)=>n+rows.length,0);if(onProgress)onProgress(0,total,"Validating and committing atomic restore");
+    await MasterDB.restoreStores(stores,patch);
+    if(snap.settings){try{for(const [key,v] of Object.entries(snap.settings))if(key.startsWith("gvlc_")&&typeof v==="string")localStorage.setItem(key,v);}catch(e){console.warn("DB restored; settings restore incomplete",e);}}
+    if(onProgress)onProgress(total,total,"Restore committed");
     await refreshAllCachesAndUI();
   }
 
   // Export compressed .gvlc.gz file (guaranteed offline fallback!)
   async function exportCompressedSyncFile(statusEl) {
-    statusEl.textContent = "⏳ Packing all 4 datasets into compressed sync file...";
-    const snap = await buildFullSyncSnapshot();
+    statusEl.textContent = "⏳ Packing database, settings and media into compressed sync file...";
+    const snap = await buildFullSyncSnapshot(true);
     const jsonBytes = new TextEncoder().encode(JSON.stringify(snap));
     let blob;
     let ext = ".gvlc.json";
@@ -1317,184 +1287,43 @@ const GVLCv7 = (() => {
         statusEl.textContent = `⏳ ${label} (${done.toLocaleString("en-IN")} / ${total.toLocaleString("en-IN")} • ${pct}%)`;
       });
       if (progBarEl) progBarEl.style.width = "100%";
-      statusEl.textContent = `✅ Sync complete! All 4 datasets updated on this device.`;
-      showToast("All 4 datasets synced cleanly!");
+      statusEl.textContent = `✅ Sync complete! Snapshot restored on this device.`;
+      showToast("Snapshot restored!");
+      return true;
     } catch (err) {
       statusEl.textContent = `❌ Import failed: ${err.message}`;
+      return false;
     }
   }
 
   // Native WebRTC DataChannel P2P Sync (Desktop Sender)
-  async function startQrP2PSender(qrCanvas, codeDisplayEl, statusEl, progBarEl) {
-    stopActiveSync();
-    const code = "GVLC-" + Math.random().toString(36).substring(2, 6).toUpperCase() + Math.floor(10 + Math.random() * 89);
-    const token = Math.random().toString(36).substring(2, 12);
-
-    drawSimpleQRCode(qrCanvas, code);
-    qrCanvas.classList.remove("hidden");
-    codeDisplayEl.innerHTML = `Sync Code: <strong style="font-size:16px; letter-spacing:1.5px; color:#810055;">${code}</strong>`;
-    statusEl.textContent = "⏳ Connecting to P2P signaling relay (zero data stored on server)...";
-
-    const snap = await buildFullSyncSnapshot();
-    const queue = [
-      { store: MasterDB.STORE_MEMBERS, rows: snap.members, label: "DSR Accounts" },
-      { store: MasterDB.STORE_SCAN_PROFILES, rows: snap.scanProfiles, label: "Scan Profiles" },
-      { store: MasterDB.STORE_PERSONAL_MEETS, rows: snap.personalMeets, label: "Personal Meets" },
-      { store: MasterDB.STORE_REDEMPTIONS, rows: snap.redemptions, label: "Redemptions" }
-    ];
-    const totalRows = queue.reduce((a, q) => a + q.rows.length, 0);
-
-    const wsUrl = `wss://0.peerjs.com/peerjs?key=peerjs&id=${encodeURIComponent(code)}&token=${token}`;
-    const ws = new WebSocket(wsUrl);
-    activeSyncWs = ws;
-
-    ws.onopen = () => {
-      statusEl.textContent = `📡 Ready! Scan this QR code or enter "${code}" on your iPhone PWA (${totalRows.toLocaleString("en-IN")} records queued).`;
-    };
-    ws.onerror = () => {
-      statusEl.textContent = "⚠️ P2P relay unreachable (firewall/offline). Use the 1-Tap Compressed Sync File (.gvlc.gz) button below instead!";
-    };
-
-    ws.onmessage = async (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      if (msg.type === "OFFER" && msg.payload && msg.payload.sdp) {
-        const remoteId = msg.src;
-        statusEl.textContent = "🔗 Mobile device connected! Establishing encrypted WebRTC tunnel...";
-        const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-        activeSyncPc = pc;
-
-        pc.onicecandidate = (ce) => {
-          if (ce.candidate && ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: "CANDIDATE", dst: remoteId, payload: { candidate: ce.candidate, type: "data", connectionId: msg.payload.connectionId } }));
-          }
-        };
-
-        pc.ondatachannel = (dce) => {
-          const dc = dce.channel;
-          let qIdx = 0;
-          let rIdx = 0;
-          let sentTotal = 0;
-
-          const sendNext = () => {
-            while (qIdx < queue.length && rIdx >= queue[qIdx].rows.length) {
-              qIdx++;
-              rIdx = 0;
-            }
-            if (qIdx >= queue.length) {
-              dc.send(JSON.stringify({ type: "DONE", meta: snap.meta }));
-              statusEl.textContent = `✅ P2P Sync Complete! Streamed ${sentTotal.toLocaleString("en-IN")} records directly to Mobile.`;
-              if (progBarEl) progBarEl.style.width = "100%";
-              showToast("QR P2P Sync Complete!");
-              setTimeout(stopActiveSync, 1500);
-              return;
-            }
-            const cur = queue[qIdx];
-            const slice = cur.rows.slice(rIdx, rIdx + CHUNK_SIZE);
-            const isFirst = rIdx === 0;
-            rIdx += slice.length;
-            sentTotal += slice.length;
-            const pct = totalRows ? Math.round((sentTotal / totalRows) * 100) : 100;
-            if (progBarEl) progBarEl.style.width = `${pct}%`;
-            statusEl.textContent = `📤 Streaming ${cur.label}: ${sentTotal.toLocaleString("en-IN")} / ${totalRows.toLocaleString("en-IN")} (${pct}%)`;
-            dc.send(JSON.stringify({ type: "CHUNK", store: cur.store, clearFirst: isFirst, rows: slice, sentTotal, totalRows, label: cur.label }));
-          };
-
-          dc.onopen = () => {
-            dc.send(JSON.stringify({ type: "START", totalRows }));
-          };
-          dc.onmessage = (me) => {
-            try {
-              const ack = JSON.parse(me.data);
-              if (ack.type === "ACK") sendNext();
-            } catch (e) {}
-          };
-        };
-
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        ws.send(JSON.stringify({ type: "ANSWER", dst: remoteId, payload: { sdp: pc.localDescription, type: "data", connectionId: msg.payload.connectionId } }));
-      } else if (msg.type === "CANDIDATE" && activeSyncPc && msg.payload && msg.payload.candidate) {
-        try { await activeSyncPc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate)); } catch (e) {}
-      }
-    };
+  // QR snapshot transfer: explicit replacement, authenticated by pairing code; no silent merge.
+  function qrSession(id,statusEl,onMessage){
+    const token=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("");
+    const ws=new WebSocket(`wss://0.peerjs.com/peerjs?key=peerjs&id=${encodeURIComponent(id)}&token=${token}`);activeSyncWs=ws;
+    let opened=false,heartbeat=null,timeout=setTimeout(()=>{if(activeSyncWs===ws){statusEl.textContent="Signaling timeout — relay blocked or offline. No data changed.";stopActiveSync();}},18000);
+    ws.onopen=()=>{heartbeat=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({type:"HEARTBEAT"}));},5000);};
+    ws.onmessage=async e=>{try{const m=JSON.parse(e.data);if(m.type==="OPEN"){opened=true;clearTimeout(timeout);}await onMessage(m,ws);}catch(err){statusEl.textContent="Pairing error: "+err.message;stopActiveSync();}};
+    ws.onerror=()=>{statusEl.textContent="Signaling unavailable — company network may block relay. Use approved file transfer.";};
+    ws.onclose=()=>{clearTimeout(timeout);clearInterval(heartbeat);if(activeSyncWs===ws&&!opened)statusEl.textContent="Signaling closed before registration.";};return ws;
   }
-
-  // Native WebRTC DataChannel P2P Sync (Mobile Receiver)
-  async function connectQrP2PReceiver(desktopCode, statusEl, progBarEl) {
-    const targetId = String(desktopCode || "").trim().toUpperCase();
-    if (!targetId) {
-      showToast("Enter the Sync Code shown on Desktop (e.g. GVLC-XXXX).");
-      return;
-    }
-    stopActiveSync();
-    const myId = "MOB-" + Math.random().toString(36).substring(2, 8).toUpperCase();
-    const token = Math.random().toString(36).substring(2, 12);
-    const connId = "dc_" + Date.now();
-
-    statusEl.textContent = `⏳ Connecting to Desktop (${targetId})...`;
-    const ws = new WebSocket(`wss://0.peerjs.com/peerjs?key=peerjs&id=${encodeURIComponent(myId)}&token=${token}`);
-    activeSyncWs = ws;
-
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-    activeSyncPc = pc;
-    const dc = pc.createDataChannel("gvlc-sync", { ordered: true });
-
-    dc.onmessage = async (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch (e) { return; }
-
-      if (msg.type === "START") {
-        statusEl.textContent = `📥 Connected! Receiving ${(msg.totalRows || 0).toLocaleString("en-IN")} records in 500-row batches...`;
-        dc.send(JSON.stringify({ type: "ACK" }));
-      } else if (msg.type === "CHUNK") {
-        if (msg.clearFirst) await MasterDB.clearStore(msg.store);
-        await MasterDB.putBatch(msg.store, msg.rows || [], CHUNK_SIZE);
-        const pct = msg.totalRows ? Math.round((msg.sentTotal / msg.totalRows) * 100) : 100;
-        if (progBarEl) progBarEl.style.width = `${pct}%`;
-        statusEl.textContent = `📥 Saving ${msg.label}: ${(msg.sentTotal || 0).toLocaleString("en-IN")} / ${(msg.totalRows || 0).toLocaleString("en-IN")} (${pct}%)`;
-        dc.send(JSON.stringify({ type: "ACK" }));
-      } else if (msg.type === "DONE") {
-        if (msg.meta) {
-          if (msg.meta.masterInfo) await MasterDB.putMeta("master_info", msg.meta.masterInfo);
-          if (msg.meta.scanInfo) await MasterDB.putMeta("scan_profiles_info", msg.meta.scanInfo);
-          if (msg.meta.pmSlots) await MasterDB.putMeta("personal_meet_slots", { slots: msg.meta.pmSlots });
-          if (msg.meta.redInfo) await MasterDB.putMeta("redemptions_info", msg.meta.redInfo);
-        }
-        if (progBarEl) progBarEl.style.width = "100%";
-        statusEl.textContent = "✅ P2P Sync Complete! All 4 datasets updated on your phone.";
-        await refreshAllCachesAndUI();
-        showToast("Sync complete! All data updated.");
-        setTimeout(stopActiveSync, 1000);
-      }
-    };
-
-    pc.onicecandidate = (ce) => {
-      if (ce.candidate && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: "CANDIDATE", dst: targetId, payload: { candidate: ce.candidate, type: "data", connectionId: connId } }));
-      }
-    };
-
-    ws.onopen = async () => {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      ws.send(JSON.stringify({ type: "OFFER", dst: targetId, payload: { sdp: pc.localDescription, type: "data", connectionId: connId } }));
-    };
-    ws.onerror = () => {
-      statusEl.textContent = "⚠️ Could not reach P2P relay. Use the Compressed Sync File (.gvlc.gz) import below instead.";
-    };
-    ws.onmessage = async (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      if (msg.type === "ANSWER" && msg.payload && msg.payload.sdp) {
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
-      } else if (msg.type === "CANDIDATE" && msg.payload && msg.payload.candidate) {
-        try { await pc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate)); } catch (e) {}
-      } else if (msg.type === "ERROR" || msg.type === "ID-TAKEN") {
-        statusEl.textContent = `❌ Sync error: ${msg.payload ? msg.payload.msg : msg.type}`;
-      }
-    };
+  function qrPc(ws,remote,conn,statusEl){const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});activeSyncPc=pc;const early=[];
+    pc.onicecandidate=e=>{if(e.candidate&&ws.readyState===1)ws.send(JSON.stringify({type:"CANDIDATE",dst:remote,payload:{candidate:e.candidate,type:"data",connectionId:conn}}));};
+    const t=setTimeout(()=>{if(activeSyncPc===pc&&pc.connectionState!=="connected"){statusEl.textContent="Peer connection timed out (ICE / network). No data changed. Use approved backup.";stopActiveSync();}},35000);
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"||pc.connectionState==="closed")clearTimeout(t);if(pc.connectionState==="failed"){statusEl.textContent="WebRTC connection failed. No data changed.";stopActiveSync();}};
+    return {pc,async candidate(c){if(!pc.remoteDescription)early.push(c);else await pc.addIceCandidate(c);},async remote(sdp){await pc.setRemoteDescription(sdp);for(const c of early.splice(0))await pc.addIceCandidate(c);}};
+  }
+  async function startQrP2PSender(qrCanvas,codeDisplayEl,statusEl,progBarEl){
+    if(!confirm("Use external signaling and direct WebRTC only if approved by company IT. Continue?"))return;
+    stopActiveSync();const code="GVLC-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();drawSimpleQRCode(qrCanvas,code);qrCanvas.classList.remove("hidden");codeDisplayEl.textContent="Sync Code: "+code;statusEl.textContent="Preparing full local snapshot…";
+    let bytes;try{const snap=await buildFullSyncSnapshot(true);bytes=new TextEncoder().encode(JSON.stringify(snap));}catch(e){statusEl.textContent="Snapshot failed: "+e.message;return;}
+    statusEl.textContent="Registering pairing code with signaling relay…";let peer=null,remote='',conn='',queued=[];
+    qrSession(code,statusEl,async(m,ws)=>{if(m.type==="OPEN"){statusEl.textContent="Ready — scan QR on receiving device. Confirm the transfer on both devices.";return;}if(m.type==="OFFER"&&m.payload?.sdp&&!peer){remote=m.src;conn=m.payload.connectionId;if(!confirm("Allow this paired device to receive the full confidential GVLC snapshot?")){stopActiveSync();statusEl.textContent="Pairing declined.";return;}peer=qrPc(ws,remote,conn,statusEl);peer.pc.ondatachannel=e=>{const dc=e.channel;dc.onopen=()=>{dc.send(JSON.stringify({type:"START",size:bytes.length}));statusEl.textContent="Peer connected — awaiting receiver approval.";};dc.onmessage=async ev=>{let msg;try{msg=JSON.parse(ev.data);}catch(_){return;}if(msg.type==="READY"){try{for(let i=0;i<bytes.length;i+=16384){while(dc.bufferedAmount>524288){if(dc.readyState!=="open")throw Error("Connection closed");await new Promise(r=>setTimeout(r,30));}dc.send(bytes.slice(i,i+16384));if(progBarEl)progBarEl.style.width=Math.min(99,i/bytes.length*100)+"%";}dc.send(JSON.stringify({type:"DONE"}));statusEl.textContent="Transfer sent; awaiting atomic restore confirmation…";}catch(e){statusEl.textContent=e.message;stopActiveSync();}}else if(msg.type==="COMMITTED"){statusEl.textContent="Receiver confirmed snapshot restored.";if(progBarEl)progBarEl.style.width="100%";stopActiveSync();}else if(msg.type==="DECLINED"){statusEl.textContent="Receiver declined restore.";stopActiveSync();}};};await peer.remote(m.payload.sdp);for(const x of queued.filter(x=>x.src===remote&&x.payload.connectionId===conn))await peer.candidate(x.payload.candidate);queued=[];await peer.pc.setLocalDescription(await peer.pc.createAnswer());ws.send(JSON.stringify({type:"ANSWER",dst:remote,payload:{sdp:peer.pc.localDescription,type:"data",connectionId:conn}}));}else if(m.type==="CANDIDATE"&&m.payload?.candidate){if(peer&&m.src===remote&&m.payload.connectionId===conn)await peer.candidate(m.payload.candidate);else if(queued.length<100)queued.push(m);}else if(["ERROR","ID-TAKEN","EXPIRE"].includes(m.type)){statusEl.textContent="Signaling: "+m.type;stopActiveSync();}});
+  }
+  async function connectQrP2PReceiver(desktopCode,statusEl,progBarEl){
+    if(!confirm("Use external signaling only if approved by company IT. This is a full snapshot replacement, not merge. Continue?"))return;
+    const target=String(desktopCode||"").trim().toUpperCase();if(!/^GVLC-[A-Z0-9]+$/.test(target)){statusEl.textContent="Enter pairing code.";return;}stopActiveSync();statusEl.textContent="Registering receiver…";const my="MOB-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join("");const conn="dc_"+Date.now();let peer;
+    qrSession(my,statusEl,async(m,ws)=>{if(m.type==="OPEN"){peer=qrPc(ws,target,conn,statusEl);const dc=peer.pc.createDataChannel("gvlc-sync",{ordered:true});dc.binaryType="arraybuffer";let buf=null,offset=0;dc.onmessage=async ev=>{try{if(typeof ev.data!=="string"){if(!buf||offset+ev.data.byteLength>buf.length)throw Error("Unexpected data");buf.set(new Uint8Array(ev.data),offset);offset+=ev.data.byteLength;if(progBarEl)progBarEl.style.width=Math.min(99,offset/buf.length*100)+"%";return;}const msg=JSON.parse(ev.data);if(msg.type==="START"){if(!Number.isInteger(msg.size)||msg.size<=0||msg.size>150*1024*1024)throw Error("Snapshot too large or invalid");if(!confirm("Replace this device's GVLC database with the sender snapshot? Export a backup first if you have unsynced work.")){dc.send(JSON.stringify({type:"DECLINED"}));statusEl.textContent="Restore declined.";return;}buf=new Uint8Array(msg.size);offset=0;dc.send(JSON.stringify({type:"READY"}));statusEl.textContent="Receiving snapshot…";}else if(msg.type==="DONE"){if(!buf||offset!==buf.length)throw Error("Incomplete transfer; original data retained");const snap=JSON.parse(new TextDecoder().decode(buf));await applyFullSyncSnapshot(snap);dc.send(JSON.stringify({type:"COMMITTED"}));if(progBarEl)progBarEl.style.width="100%";statusEl.textContent="Snapshot restored and confirmed.";setTimeout(stopActiveSync,1500);}}catch(e){statusEl.textContent="Restore failed: "+e.message;stopActiveSync();}};await peer.pc.setLocalDescription(await peer.pc.createOffer());ws.send(JSON.stringify({type:"OFFER",dst:target,payload:{sdp:peer.pc.localDescription,type:"data",connectionId:conn}}));statusEl.textContent="Waiting for sender approval / peer connection…";}else if(m.src===target&&m.payload?.connectionId===conn&&peer){if(m.type==="ANSWER")await peer.remote(m.payload.sdp);else if(m.type==="CANDIDATE")await peer.candidate(m.payload.candidate);}else if(["ERROR","ID-TAKEN","EXPIRE","LEAVE"].includes(m.type)){statusEl.textContent="Signaling: "+m.type+" — no data changed.";stopActiveSync();}});
   }
 
   // Optional Camera QR Scanner using native BarcodeDetector when available
@@ -1535,7 +1364,7 @@ const GVLCv7 = (() => {
   // 8. CACHE REFRESH & SYNC HUB UI WIRING
   // =========================================================================
   async function refreshCaches() {
-    bankVerifiedCache = await MasterDB.getBankVerifiedSet();
+    await Field113.refresh(); bankVerifiedCache = await MasterDB.getBankVerifiedSet();
     personalMeetsCache = await MasterDB.getAllPersonalMeetsSummary();
     await renderSyncHubStatus();
   }
@@ -1606,7 +1435,7 @@ const GVLCv7 = (() => {
     const stuckBtn = document.getElementById("v7OpenStuckBtn");
     if (redStatusEl) {
       if (redInfo && redInfo.count) {
-        redStatusEl.textContent = `✅ ${redInfo.count.toLocaleString("en-IN")} redemptions loaded (${redInfo.bankCount.toLocaleString("en-IN")} Bank Transfers • ${bankVerifiedCache.ids.size} Bank-Verified IDs)`;
+        redStatusEl.textContent = `✅ ${redInfo.count.toLocaleString("en-IN")} redemptions loaded (${redInfo.bankCount.toLocaleString("en-IN")} Bank Transfers • ${bankVerifiedCache.ids.size} IDs with delivered transfers)`;
       } else {
         redStatusEl.textContent = "No Redemption Report uploaded yet.";
       }
@@ -1650,17 +1479,41 @@ const GVLCv7 = (() => {
       v8ChkRed: Boolean(redInfo2 && redInfo2.count > 0),
       v8ChkExp: Boolean(expMeta2 && Array.isArray(expMeta2.items) && expMeta2.items.length > 0),
       v8ChkPenny: Boolean(pennyMeta && Array.isArray(pennyMeta.items) && pennyMeta.items.length > 0),
-      v8ChkPrimary: Boolean(typeof V8MicroMarkets !== "undefined" && (await V8MicroMarkets.getPrimarySalesData())?.rowCount > 0)
+      v8ChkPrimary: Boolean(typeof V8MicroMarkets !== "undefined" && (await V8MicroMarkets.getPrimarySalesData())?.rowCount > 0),
+      v9ChkRera: Boolean(typeof V8MicroMarkets !== "undefined" && (await V8MicroMarkets.loadReraData())?.totalSites > 0),
+      v9ChkBizom: Boolean(typeof V8MicroMarkets !== "undefined" && (await V8MicroMarkets.loadBizomData())?.totalRetailers > 0),
+      v92ChkAgencies: Boolean(typeof V8MicroMarkets !== "undefined" && (await V8MicroMarkets.loadAgenciesData())?.totalEntries > 0),
+      v96ChkGujRera: Boolean(typeof V8MicroMarkets !== "undefined" && (await V8MicroMarkets.loadLiveGujReraData())?.totalPins > 0)
     };
-    let filledCnt = 0;
+    let coreCnt = 0;
+    const coreIds = new Set(["v8ChkDsr", "v8ChkSales", "v8ChkPm", "v8ChkRed", "v8ChkExp", "v8ChkPenny", "v8ChkPrimary"]);
     Object.entries(flags).forEach(([id, ok]) => {
       const el = document.getElementById(id);
       if (el) el.checked = ok;
-      if (ok) filledCnt++;
+      if (ok && coreIds.has(id)) coreCnt++;
     });
     const chkSum = document.getElementById("v8ChecklistSummary");
     if (chkSum) {
-      chkSum.innerHTML = `<strong>${filledCnt} / 7</strong> reports loaded${filledCnt === 7 ? " ✅ All datasets ready!" : " • Upload remaining files above."}`;
+      const reraTag = flags.v9ChkRera ? " • ✅ RERA B2B" : "";
+      const bizomTag = flags.v9ChkBizom ? " • ✅ Bizom" : "";
+      const agTag = flags.v92ChkAgencies ? " • ✅ Agencies" : "";
+      const grTag = flags.v96ChkGujRera ? " • 📡 GujRERA Live" : "";
+      const grStEl = document.getElementById("v96GujReraStatus");
+      if (grStEl && typeof V8MicroMarkets !== "undefined") {
+        const savedGr = await V8MicroMarkets.loadLiveGujReraData();
+        const bufGr = await V8MicroMarkets.peekBrowserGujReraCapture();
+        const parts = [];
+        if (savedGr && savedGr.totalPins > 0) {
+          const cc = savedGr.cityCounts || V8MicroMarkets.computeGujReraMetroBreakdown(savedGr.pins || []);
+          parts.push(`✅ Saved: <strong>${savedGr.totalPins.toLocaleString("en-IN")} sites</strong> • Enriched: <strong>${(savedGr.enrichedCount || 0).toLocaleString("en-IN")}</strong> (🔴${savedGr.redCount || 0} • 🟢${savedGr.greenCount || 0})`);
+          parts.push(`🏙️ Ahm: <strong>${(cc.Ahmedabad || 0).toLocaleString("en-IN")}</strong> • Srt: <strong>${(cc.Surat || 0).toLocaleString("en-IN")}</strong> • Gnr: <strong>${(cc.Gandhinagar || 0).toLocaleString("en-IN")}</strong> • Brd: <strong>${(cc.Vadodara || 0).toLocaleString("en-IN")}</strong> • Rjk: <strong>${(cc.Rajkot || 0).toLocaleString("en-IN")}</strong>`);
+        }
+        if (bufGr && bufGr.totalPins > 0) {
+          parts.push(`📡 New on Map Tab: <strong style="color:#15803d;">+${bufGr.totalPins.toLocaleString("en-IN")} pins</strong> (${bufGr.updatedAt || "Live"}) — Tap 📥 Sync Pins!`);
+        }
+        if (parts.length) grStEl.innerHTML = parts.join("<br/>");
+      }
+      chkSum.innerHTML = `<strong>${coreCnt} / 7</strong> core reports loaded${reraTag}${bizomTag}${agTag}${grTag}`;
     }
 
     const nrBtn = document.getElementById("v7OpenNeverRedeemedBtn");
@@ -1766,6 +1619,87 @@ const GVLCv7 = (() => {
       });
     }
 
+    const reraInput = document.getElementById("v9ReraFileInput");
+    if (reraInput) {
+      reraInput.addEventListener("change", async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        reraInput.value = "";
+        try {
+          showToast(`⏳ Reading RERA B2B Projects (${f.name})...`);
+          const res = await V8MicroMarkets.parseAndSaveReraFile(f);
+          showToast(`✅ RERA B2B loaded: ${res.totalSites.toLocaleString("en-IN")} sites • ${res.totalDoors.toLocaleString("en-IN")} upcoming doors!`);
+          await renderSyncHubStatus();
+        } catch (err) {
+          showToast(`RERA Upload Error: ${err.message}`);
+        }
+      });
+    }
+
+    const bizomInput = document.getElementById("v9BizomFileInput");
+    if (bizomInput) {
+      bizomInput.addEventListener("change", async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        bizomInput.value = "";
+        try {
+          showToast(`⏳ Reading Bizom Retailers (${f.name})...`);
+          const res = await V8MicroMarkets.parseAndSaveBizomFile(f);
+          showToast(`✅ Bizom Retailers loaded: ${res.totalRetailers.toLocaleString("en-IN")} geo-tagged counters!`);
+          await renderSyncHubStatus();
+        } catch (err) {
+          showToast(`Bizom Upload Error: ${err.message}`);
+        }
+      });
+    }
+
+    const agInput = document.getElementById("v92AgenciesFileInput");
+    if (agInput) {
+      agInput.addEventListener("change", async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        agInput.value = "";
+        try {
+          showToast(`⏳ Reading Local Agencies & Hubs (${f.name})...`);
+          const res = await V8MicroMarkets.parseAndSaveAgenciesFile(f);
+          showToast(`✅ Loaded ${res.agencyCount} OOH agencies & ${res.hubCount} hardware hubs!`);
+          await renderSyncHubStatus();
+        } catch (err) {
+          showToast(`Agencies Upload Error: ${err.message}`);
+        }
+      });
+    }
+
+    const openGrBtn = document.getElementById("v96OpenGujReraBtn");
+    if (openGrBtn) {
+      openGrBtn.addEventListener("click", () => {
+        window.open("https://gujrera.gujarat.gov.in/#/map-public/public-page-map", "_blank", "noopener");
+        showToast("Opened GujRERA Map! Select District → Click Filter → Return & tap 📥 Sync Pins.");
+      });
+    }
+    const impGrBtn = document.getElementById("v96ImportGujReraBtn");
+    if (impGrBtn) {
+      impGrBtn.addEventListener("click", async () => {
+        try {
+          const res = await V8MicroMarkets.importBrowserGujReraCapture();
+          if (!res || !res.totalPins) {
+            showToast("No captured pins yet — open GujRERA Map, select District & click Filter first!");
+            return;
+          }
+          showToast(`📡 Synced ${res.totalPins.toLocaleString("en-IN")} GujRERA pins (🔴 ${res.redCount} >100Cr • 🟢 ${res.greenCount} 50-100Cr)!`);
+          await renderSyncHubStatus();
+        } catch (err) {
+          showToast(`GujRERA Sync Error: ${err.message}`);
+        }
+      });
+    }
+    const expKamBtn = document.getElementById("v98ExportKamXlsxBtn");
+    if (expKamBtn) {
+      expKamBtn.addEventListener("click", () => {
+        if (typeof V8MicroMarkets !== "undefined") V8MicroMarkets.exportKamB2bB2cExcel();
+      });
+    }
+
     // QR P2P Sync Buttons
     const startSendBtn = document.getElementById("v7QrSendBtn");
     const connectRecvBtn = document.getElementById("v7QrConnectBtn");
@@ -1799,12 +1733,318 @@ const GVLCv7 = (() => {
     // Compressed Snapshot Export/Import Fallback
     const expGzBtn = document.getElementById("v7ExportGzBtn");
     const impGzInput = document.getElementById("v7ImportGzInput");
-    if (expGzBtn) expGzBtn.addEventListener("click", () => exportCompressedSyncFile(syncStatusEl));
+    if (expGzBtn) expGzBtn.addEventListener("click", () => exportCompressedSyncFile(syncStatusEl).catch(e=>{syncStatusEl.textContent="Export failed: "+e.message;}));
     if (impGzInput) {
       impGzInput.addEventListener("change", (e) => {
         const f = e.target.files[0];
         impGzInput.value = "";
         if (f) importCompressedSyncFile(f, syncStatusEl, syncProgBar);
+      });
+    }
+
+    // =========================================================================
+    // V9.4: SMART MULTI-FILE DRAG & DROP AUTO-DETECTOR (PROCESSES ALL REPORTS)
+    // =========================================================================
+    async function detectSingleFileType(file) {
+      const fname = String(file.name || "").toLowerCase();
+      if (fname.endsWith(".gz") || fname.endsWith(".json")) {
+        return { kind: "snapshot", priority: 0, label: "Full Sync Snapshot (.gvlc.gz)", file };
+      }
+
+      // Inspect sheet names & headers (handles multi-sheet workbooks like RERA & Personal Meet)
+      const sheets = await XLSXParser.parseAllSheets(file);
+      if (!sheets || !sheets.length) {
+        return { kind: "unknown", priority: 99, label: "Empty / Unreadable file", file };
+      }
+
+      const sheetNamesLow = sheets.map((s) => String(s.sheetName || "").trim().toLowerCase());
+      const firstSheet = sheets[0];
+      const allHeadersLow = [];
+      sheets.forEach((s) => (s.headers || []).forEach((h) => allHeadersLow.push(String(h || "").trim().toLowerCase())));
+      const h1 = (firstSheet.headers || []).map((h) => String(h || "").trim().toLowerCase());
+      const hasH = (arr, kws) => kws.some((k) => arr.some((h) => h.includes(k)));
+
+      // 1. Primary Sales (Micro-Market BS / DS)
+      const hasMmCol = hasH(h1, ["micromarket", "micro market"]);
+      const hasBsCol = h1.some((h) => /\bbs\b/i.test(h) && !/\bds\b/i.test(h));
+      if (hasMmCol && hasBsCol) {
+        return { kind: "primary", priority: 3, label: "Primary Sales (Micro-Market BS/DS)", file, sheets };
+      }
+
+      // 2. Local OOH Agencies & Hardware Hubs
+      if (sheetNamesLow.some((sn) => sn.includes("agencies") || sn.includes("6_local_agencies")) ||
+          (hasH(allHeadersLow, ["entry type"]) && hasH(allHeadersLow, ["corridor", "tentative rate"]))) {
+        return { kind: "agencies", priority: 9, label: "Local OOH Agencies & Hardware Hubs", file, sheets };
+      }
+
+      // 3. RERA B2B Projects
+      if (sheetNamesLow.some((sn) => sn === "deets_geocoded" || sn === "deets" || sn.includes("rera")) ||
+          (hasH(allHeadersLow, ["site name", "project name", "group name"]) && hasH(allHeadersLow, ["total door", "possession", "posession", "bhk"]))) {
+        return { kind: "rera", priority: 4, label: "RERA B2B Builder Projects", file, sheets };
+      }
+
+      // 4. Redemption Report
+      if (hasH(h1, ["redemption status", "points_paid", "approved bde", "approved bh"]) ||
+          (hasH(h1, ["reference number"]) && hasH(h1, ["product_name", "product name"]))) {
+        return { kind: "redemption", priority: 6, label: "Redemption Report", file, sheets };
+      }
+
+      // 5. Personal Meet Report (calendar dates)
+      if (hasH(allHeadersLow, ["date of personal meet", "personal meet"]) ||
+          (hasH(allHeadersLow, ["submitted by"]) && hasH(allHeadersLow, ["purpose", "topic", "member mobile", "membership id"]))) {
+        return { kind: "personal_meet", priority: 5, label: "Personal Meet Report (actual dates)", file, sheets };
+      }
+
+      // 6. 6-Month Scan Sales Report (GPS Lat/Long)
+      const hasLat = hasH(h1, ["lattitude", "latitude"]);
+      const hasLng = hasH(h1, ["longitude"]);
+      if (hasLat && hasLng && hasH(h1, ["product segment", "selling price", "points awarded", "product code", "transaction date", "membership id"])) {
+        return { kind: "scan_sales", priority: 2, label: "Scan Sales Report (GPS)", file, sheets };
+      }
+
+      // 7. Point Expiry Report
+      if (hasH(h1, ["expir"]) || fname.includes("expir")) {
+        return { kind: "expiry", priority: 7, label: "Point Expiry Report", file, sheets };
+      }
+
+      // 8. Detailed Sales Report (DSR Master)
+      if (hasH(h1, ["verified by call", "verified by bde", "kyc status", "ekyc", "e-kyc", "enrollment date", "first login", "bank verification"])) {
+        return { kind: "dsr", priority: 1, label: "Detailed Sales Report (DSR)", file, sheets };
+      }
+
+      // 9. Penny Drop / PI Pending Report
+      if (hasH(h1, ["penny", "drop date", "transfer date"]) || fname.includes("penny") || /\bpi\b/.test(fname)) {
+        return { kind: "penny", priority: 8, label: "Penny Drop / PI Report", file, sheets };
+      }
+
+      // 10. Bizom Geo-Tagged Retailers
+      if (hasLat && hasLng && hasH(h1, ["outlet", "retailer", "shop", "dealer", "beat"])) {
+        return { kind: "bizom", priority: 10, label: "Bizom Retailers (GPS)", file, sheets };
+      }
+
+      return { kind: "unknown", priority: 99, label: "Unrecognized Format", file, sheets };
+    }
+
+    async function processSmartMultiFiles(fileList) {
+      const files = Array.from(fileList || []).filter(Boolean);
+      if (!files.length) return;
+      const progEl = document.getElementById("v94DropProgress");
+      const logEl = document.getElementById("v94DropLog");
+      const syncStatusEl = document.getElementById("v7SyncStatusText");
+      const syncProgBar = document.getElementById("v7SyncProgFill");
+
+      progEl.classList.remove("hidden");
+      logEl.classList.remove("hidden");
+      logEl.innerHTML = "";
+      progEl.textContent = `⏳ Inspecting ${files.length} file(s)...`;
+
+      const detected = [];
+      for (let i = 0; i < files.length; i++) {
+        try {
+          progEl.textContent = `🔍 Detecting file ${i + 1}/${files.length}: ${files[i].name}...`;
+          const info = await detectSingleFileType(files[i]);
+          detected.push(info);
+        } catch (err) {
+          detected.push({ kind: "error", priority: 99, label: err.message, file: files[i] });
+        }
+      }
+
+      // Sort by dependency priority (DSR -> Scan Sales -> Primary/RERA/Meets/Redemptions -> Expiry/Penny -> Agencies/Bizom)
+      detected.sort((a, b) => a.priority - b.priority);
+
+      const addLogRow = (cls, fname, detail) => {
+        const div = document.createElement("div");
+        div.className = `v94-drop-row ${cls}`;
+        div.innerHTML = `<span style="font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:52%;">${escapeHtml(fname)}</span><span style="color:#374151; text-align:right;">${escapeHtml(detail)}</span>`;
+        logEl.appendChild(div);
+      };
+
+      let okCount = 0;
+      for (let i = 0; i < detected.length; i++) {
+        const item = detected[i];
+        progEl.textContent = `⚙️ Loading ${i + 1}/${detected.length}: ${item.label} (${item.file.name})...`;
+        if (syncProgBar) syncProgBar.style.width = `${Math.round(((i + 0.5) / detected.length) * 100)}%`;
+
+        try {
+          if (item.kind === "snapshot") {
+            if(!await importCompressedSyncFile(item.file, syncStatusEl, syncProgBar))throw Error("Snapshot restore failed; see sync status");
+            addLogRow("ok", item.file.name, "✅ Full Snapshot Restored");
+            okCount++;
+          } else if (item.kind === "dsr") {
+            const parsed = item.sheets[0];
+            const col = XLSXParser.detectColumns(parsed.headers);
+            if (!col.mobile) throw new Error("Mobile column missing in DSR");
+            const records = [];
+            for (const row of parsed.rows) {
+              const mobile = XLSXParser.normalizePhone(row[col.mobile]);
+              /* MasterDB quarantines incomplete and shared phones. */
+              const rawEnroll = col.enrollmentDate ? row[col.enrollmentDate] : "";
+              const enrollMs = XLSXParser.parseDateMs(rawEnroll);
+              const enrollStr = enrollMs !== null ? XLSXParser.formatMsToDateStr(enrollMs) : XLSXParser.formatExcelDate(rawEnroll);
+              const rawFirstScan = col.firstScanDate ? row[col.firstScanDate] : "";
+              const firstScanMs = XLSXParser.parseDateMs(rawFirstScan);
+              const firstScanStr = firstScanMs !== null ? XLSXParser.formatMsToDateStr(firstScanMs) : XLSXParser.formatExcelDate(rawFirstScan);
+              const rawFirstLogin = col.firstLoginDate ? row[col.firstLoginDate] : "";
+              const firstLoginMs = XLSXParser.parseDateMs(rawFirstLogin);
+              const firstLoginStr = firstLoginMs !== null ? XLSXParser.formatMsToDateStr(firstLoginMs) : XLSXParser.formatExcelDate(rawFirstLogin);
+              records.push({
+                mobile,
+                gvlcId: col.gvlcId ? String(row[col.gvlcId] || "").trim() : "",
+                name: col.name ? String(row[col.name] || "").trim() : "",
+                memberType: col.memberType ? String(row[col.memberType] || "").trim() : "",
+                ccVerified: col.ccVerified ? String(row[col.ccVerified] || "").trim().toUpperCase() : "",
+                bdeVerified: col.bdeVerified ? String(row[col.bdeVerified] || "").trim().toUpperCase() : "",
+                kycStatus: col.kycStatus ? String(row[col.kycStatus] || "").trim() : "",
+                city: col.city ? String(row[col.city] || "").trim() : "",
+                enrollmentDateMs: enrollMs,
+                enrollmentDateStr: enrollStr,
+                firstScanDateMs: firstScanMs,
+                firstScanDateStr: firstScanStr,
+                pointsEarned: col.pointsEarned ? XLSXParser.parsePointsNumber(row[col.pointsEarned]) : 0,
+                bankStatus: col.bankStatus ? String(row[col.bankStatus] || "").trim() : "",
+                firstLoginDateMs: firstLoginMs,
+                firstLoginDateStr: firstLoginStr
+              });
+            }
+            const meta = await MasterDB.saveMasterRecords(records, item.file.name);
+            addLogRow("ok", item.file.name, `✅ DSR (${meta.count.toLocaleString("en-IN")} accounts, ${meta.review.length} for review)`);
+            okCount++;
+          } else if (item.kind === "scan_sales") {
+            const parsed = item.sheets[0];
+            const colMap = GVLCLocator.detectSalesColumns(parsed.headers);
+            const masterLookup = await MasterDB.getAllMembersLookup();
+            const agg = GVLCLocator.aggregateScanProfiles(parsed.rows, colMap, masterLookup);
+            await MasterDB.saveScanProfiles(agg.profiles, {
+              rawRowCount: agg.rawRowCount,
+              fileName: item.file.name,
+              latestScanDateMs: agg.latestScanDateMs,
+      dateFrom: agg.dateFrom, dateTo: agg.dateTo,
+              atRiskCount: agg.atRiskCount,
+              suspiciousCount: agg.suspiciousCount
+            });
+            addLogRow("ok", item.file.name, `✅ Scan Sales (${agg.profiles.length.toLocaleString("en-IN")} profiles)`);
+            okCount++;
+          } else if (item.kind === "primary") {
+            const res = await V8MicroMarkets.parseAndSavePrimaryFile(item.file);
+            addLogRow("ok", item.file.name, `✅ Primary BS (₹${res.totalBsLakhs.toLocaleString("en-IN")} L)`);
+            okCount++;
+          } else if (item.kind === "rera") {
+            const res = await V8MicroMarkets.parseAndSaveReraFile(item.file);
+            addLogRow("ok", item.file.name, `✅ RERA B2B (${res.totalSites} sites / ${res.totalDoors.toLocaleString("en-IN")} doors)`);
+            okCount++;
+          } else if (item.kind === "personal_meet") {
+            const sheets = item.sheets;
+            let totalSaved = 0;
+            for (let s = 0; s < Math.min(3, sheets.length); s++) {
+              const recs = parsePersonalMeetRows([sheets[s]]);
+              await MasterDB.savePersonalMeetSlot(`slot_${s + 1}`, recs, `${sheets[s].sheetName} (${item.file.name})`);
+              totalSaved += recs.length;
+            }
+            if (sheets.length > 3) {
+              const extraRecs = parsePersonalMeetRows(sheets.slice(3));
+              const existing3 = await MasterDB.getAllPersonalMeets();
+              const s3 = existing3.filter((r) => r.slotKey === "slot_3").concat(extraRecs);
+              await MasterDB.savePersonalMeetSlot("slot_3", s3, `Merged Tabs (${item.file.name})`);
+              totalSaved += extraRecs.length;
+            }
+            addLogRow("ok", item.file.name, `✅ Personal Meets (${totalSaved.toLocaleString("en-IN")} rows)`);
+            okCount++;
+          } else if (item.kind === "redemption") {
+            const recs = parseRedemptionRows(item.sheets[0]);
+            await MasterDB.saveRedemptions(recs, item.file.name);
+            addLogRow("ok", item.file.name, `✅ Redemptions (${recs.length.toLocaleString("en-IN")} rows)`);
+            okCount++;
+          } else if (item.kind === "expiry") {
+            const parsed = item.sheets[0];
+            const col = XLSXParser.detectColumns(parsed.headers);
+            const masterLookup = await MasterDB.getAllMembersLookup();
+            const outItems = [];
+            for (const row of parsed.rows) {
+              const gvlcId = col.gvlcId ? String(row[col.gvlcId] || "").trim() : "";
+              const name = col.name ? String(row[col.name] || "").trim() : "";
+              let mobile = col.mobile ? XLSXParser.normalizePhone(row[col.mobile]) : "";
+              let memberType = col.memberType ? String(row[col.memberType] || "").trim() : "";
+              const currentPoints = col.currentPoints ? String(row[col.currentPoints] || "").trim() : "";
+              const expiringPoints = col.expiringPoints ? String(row[col.expiringPoints] || "").trim() : "";
+              const hit = (gvlcId && masterLookup.byId.get(gvlcId.toUpperCase())) || (mobile && masterLookup.byMobile.get(mobile)) || null;
+              if (hit) {
+                if (!mobile && hit.mobile) mobile = hit.mobile;
+                if (!memberType && hit.memberType) memberType = hit.memberType;
+              }
+              if (!gvlcId && !name && !mobile) continue;
+              outItems.push({ name, gvlcId, mobile, memberType, currentPoints, expiringPoints });
+            }
+            await MasterDB.savePointExpiryList(outItems, item.file.name);
+            addLogRow("ok", item.file.name, `✅ Point Expiry (${outItems.length.toLocaleString("en-IN")} accts)`);
+            okCount++;
+          } else if (item.kind === "penny") {
+            const parsed = item.sheets[0];
+            const col = XLSXParser.detectColumns(parsed.headers);
+            const masterLookup = await MasterDB.getAllMembersLookup();
+            const outItems = [];
+            for (const row of parsed.rows) {
+              let mobile = col.mobile ? XLSXParser.normalizePhone(row[col.mobile]) : "";
+              const gvlcId = col.gvlcId ? String(row[col.gvlcId] || "").trim() : "";
+              const name = col.name ? String(row[col.name] || "").trim() : "";
+              const date = col.pennyDate ? XLSXParser.formatExcelDate(row[col.pennyDate]) : "";
+              if (!mobile && gvlcId) {
+                const hit = masterLookup.byId.get(gvlcId.toUpperCase());
+                if (hit && hit.mobile) mobile = hit.mobile;
+              }
+              if (!mobile && !name && !gvlcId) continue;
+              outItems.push({ name, mobile, gvlcId, date });
+            }
+            await MasterDB.savePennyDropList(outItems, item.file.name);
+            addLogRow("ok", item.file.name, `✅ Penny Drop (${outItems.length.toLocaleString("en-IN")} accts)`);
+            okCount++;
+          } else if (item.kind === "agencies") {
+            const res = await V8MicroMarkets.parseAndSaveAgenciesFile(item.file);
+            addLogRow("ok", item.file.name, `✅ Agencies/Hubs (${res.agencyCount} ag, ${res.hubCount} hubs)`);
+            okCount++;
+          } else if (item.kind === "bizom") {
+            const res = await V8MicroMarkets.parseAndSaveBizomFile(item.file);
+            addLogRow("ok", item.file.name, `✅ Bizom Retailers (${res.totalRetailers})`);
+            okCount++;
+          } else {
+            addLogRow("warn", item.file.name, `⚠️ Could not auto-detect — use manual upload row below`);
+          }
+        } catch (err) {
+          addLogRow("err", item.file.name, `❌ ${err.message}`);
+        }
+      }
+
+      if (syncProgBar) syncProgBar.style.width = "100%";
+      await refreshAllCachesAndUI();
+      document.getElementById("recheck")?.click();
+      progEl.textContent = `✅ Done! Auto-loaded ${okCount} / ${detected.length} file(s). Tip: Click "⬇️ Export .gvlc.gz" below to save everything into 1 single backup file.`;
+      showToast(`Smart Drop: Loaded ${okCount}/${detected.length} report(s)!`);
+    }
+
+    const dropZone = document.getElementById("v94MultiDropZone");
+    const dropInput = document.getElementById("v94MultiDropInput");
+    if (dropZone && dropInput) {
+      ["dragenter", "dragover"].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.remove("is-dragover");
+        });
+      });
+      dropZone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length) processSmartMultiFiles(files);
+      });
+      dropInput.addEventListener("change", (e) => {
+        const files = e.target.files;
+        if (files && files.length) processSmartMultiFiles(files);
+        dropInput.value = "";
       });
     }
 

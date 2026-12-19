@@ -153,13 +153,15 @@ const MasterDB = (() => {
 
   // ==================== MASTER DSR ====================
   async function saveMasterRecords(records, fileName) {
-    await clearStore(STORE_MEMBERS);
-    const valid = records.filter((r) => r && r.mobile);
-    const savedCount = await putBatch(STORE_MEMBERS, valid, 500);
-    return putMeta("master_info", {
-      count: savedCount,
-      fileName: fileName || "Master Report"
-    });
+    const counts=new Map(),review=[],valid=[];
+    for(const a of records)counts.set(a.mobile,(counts.get(a.mobile)||0)+1);
+    for(const a of records){
+     if(!a.mobile||a.mobile.length!==10||counts.get(a.mobile)>1)review.push([a.gvlcId||'',a.mobile||'',a.mobile?.length===10?'Shared normalized number':'Missing / short mobile']);
+     else valid.push(a);
+    }
+    if(!valid.length)throw Error("No valid member rows; existing data retained");
+    const meta={key:"master_info",review,count:valid.length,fileName:fileName||"Master Report",updatedAt:nowLabel()};
+    await restoreStores({members:valid},[meta]);return meta;
   }
 
   async function getMasterInfo() {
@@ -265,16 +267,9 @@ const MasterDB = (() => {
 
   // ==================== V7.0: PRE-AGGREGATED SCAN PROFILES ====================
   async function saveScanProfiles(profiles, metaInfo = {}) {
-    await clearStore(STORE_SCAN_PROFILES);
-    const savedCount = await putBatch(STORE_SCAN_PROFILES, profiles, 500);
-    return putMeta("scan_profiles_info", {
-      profileCount: savedCount,
-      rawRowCount: metaInfo.rawRowCount || savedCount,
-      fileName: metaInfo.fileName || "GVLC Sales Report",
-      latestScanDateMs: metaInfo.latestScanDateMs || null,
-      atRiskCount: metaInfo.atRiskCount || 0,
-      suspiciousCount: metaInfo.suspiciousCount || 0
-    });
+    if(!Array.isArray(profiles)||!profiles.length)throw Error("No valid scan profiles; existing data retained");
+    const meta={key:"scan_profiles_info",profileCount:profiles.length,rawRowCount:metaInfo.rawRowCount||profiles.length,fileName:metaInfo.fileName||"GVLC Sales Report",latestScanDateMs:metaInfo.latestScanDateMs||null,dateFrom:metaInfo.dateFrom||null,dateTo:metaInfo.dateTo||null,atRiskCount:metaInfo.atRiskCount||0,suspiciousCount:metaInfo.suspiciousCount||0,updatedAt:nowLabel()};
+    await restoreStores({scan_profiles:profiles},[meta]);return meta;
   }
 
   async function getScanProfilesInfo() {
@@ -313,31 +308,15 @@ const MasterDB = (() => {
 
   // ==================== V7.0: QUARTERLY / 3-SLOT PERSONAL MEET REPORTS ====================
   async function savePersonalMeetSlot(slotKey, records, fileName) {
-    // Delete previous records for this slotKey only
-    const db = await openDB();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_PERSONAL_MEETS, "readwrite");
-      const store = tx.objectStore(STORE_PERSONAL_MEETS);
-      const idx = store.index("slotKey");
-      const req = idx.openCursor(IDBKeyRange.only(slotKey));
-      req.onsuccess = (e) => {
-        const cursor = e.target.result;
-        if (!cursor) return;
-        cursor.delete();
-        cursor.continue();
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-
-    const tagged = records.map((r) => ({ ...r, slotKey }));
+    const prior=new Map((await getAllPersonalMeets()).map(r=>[r.id,r]));
+    const tagged=[...new Map(records.map(r=>[r.id,{...r,slotKey:prior.get(r.id)?.slotKey||slotKey}])).values()];
     const saved = await putBatch(STORE_PERSONAL_MEETS, tagged, 500);
 
     const slotsMeta = (await getMeta("personal_meet_slots")) || { slots: {} };
     const nextSlots = { ...(slotsMeta.slots || {}) };
     nextSlots[slotKey] = {
       fileName: fileName || slotKey,
-      count: saved,
+      count: (await getAllPersonalMeets()).filter(r=>r.slotKey===slotKey).length,
       updatedAt: nowLabel()
     };
     return putMeta("personal_meet_slots", { slots: nextSlots });
@@ -397,7 +376,7 @@ const MasterDB = (() => {
         if (dup) return;
         entry.history.push(r);
         entry.totalVisits++;
-        if (r.dateMs && r.dateMs >= cutoff90d) entry.count90d++;
+        if (r.dateMs && GVLC11.monthShift(Field113.iso(r.dateMs),3)>GVLCOpportunity.today()) entry.count90d++;
         if (r.dateMs !== null && (entry.lastMeetMs === null || r.dateMs > entry.lastMeetMs)) {
           entry.lastMeetMs = r.dateMs;
           entry.lastMeetStr = r.dateStr || "";
@@ -473,7 +452,7 @@ const MasterDB = (() => {
     const ids = new Set();
     const mobiles = new Set();
     for (let i = 0; i < all.length; i++) {
-      if (all[i].isBankTransfer) {
+      if (GVLCIntegrity.delivered(all[i])) {
         if (all[i].gvlcId) ids.add(all[i].gvlcId.toUpperCase());
         if (all[i].mobile) mobiles.add(all[i].mobile);
       }
@@ -671,7 +650,29 @@ const MasterDB = (() => {
     });
   }
 
+  // Read all stores consistently and replace selected stores in one atomic transaction.
+  async function exportStores() {
+    const db=await openDB(); const names=Array.from(db.objectStoreNames);
+    try{return await new Promise((resolve,reject)=>{const tx=db.transaction(names,"readonly"), out={};for(const name of names){const req=tx.objectStore(name).getAll();req.onsuccess=()=>{out[name]=req.result;};}tx.oncomplete=()=>resolve(out);tx.onabort=()=>reject(tx.error||Error("Read aborted"));tx.onerror=()=>reject(tx.error);});}finally{db.close();}
+  }
+  async function restoreStores(replace, metaPatch=[]) {
+    const db=await openDB();
+    try {
+      const names=Object.keys(replace); if(metaPatch.length&&!names.includes(STORE_META))names.push(STORE_META);
+      const keys={meta:"key",members:"mobile",visit_history:"id",engagement_meets:"key",enroll_queue:"key",media_assets:"key",scan_profiles:"key",personal_meets:"id",redemptions:"refKey"};
+      for(const [name,rows] of Object.entries(replace)){
+        if(!Object.hasOwn(keys,name)||!Array.isArray(rows))throw Error("Invalid backup store: "+name);
+        const seen=new Set();for(const row of rows){const k=row?.[keys[name]];if(typeof k!=="string"&&typeof k!=="number"||k===""||seen.has(k))throw Error("Invalid or duplicate key in "+name);seen.add(k);}
+      }
+      if(!names.length)return;
+      await new Promise((resolve,reject)=>{const tx=db.transaction(names,"readwrite");tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error("Restore aborted — original data retained"));tx.onerror=()=>{};
+        try{for(const [name,rows] of Object.entries(replace)){const st=tx.objectStore(name);st.clear();for(const row of rows)st.put(row);}for(const row of metaPatch)tx.objectStore(STORE_META).put(row);}catch(e){tx.abort();reject(e);}
+      });
+    }finally{db.close();}
+  }
+
   return {
+    exportStores, restoreStores,
     STORE_MEMBERS,
     STORE_SCAN_PROFILES,
     STORE_PERSONAL_MEETS,

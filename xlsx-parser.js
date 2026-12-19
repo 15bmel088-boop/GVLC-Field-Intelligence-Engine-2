@@ -134,6 +134,18 @@ const XLSXParser = (() => {
   }
 
   function parseSheetXml(xmlText, sharedStrings) {
+    // Large sheets use bounded DOM batches to avoid creating millions of nodes at once.
+    if(xmlText.length>5000000){
+      const out=[],start=xmlText.match(/<worksheet\b[^>]*>/)?.[0]||'<worksheet>';
+      let offset=0,chunk='',count=0;
+      function flush(){if(!chunk)return;const part=parseSheetXml(start+'<sheetData>'+chunk+'</sheetData></worksheet>',sharedStrings);if(!part.length)throw Error('Invalid worksheet batch');for(const row of part)out.push(row);chunk='';count=0;}
+      for(const hit of xmlText.matchAll(/<row\b[^>]*?\/>|<row\b[^>]*>[\s\S]*?<\/row>/g)){
+        if(hit[0].length>4000000)throw Error('Oversized Excel row');
+        if(chunk.length+hit[0].length>4200000||count>=1500)flush();
+        chunk+=hit[0];count++;
+      }
+      flush();return out;
+    }
     const doc = new DOMParser().parseFromString(xmlText, "application/xml");
     const rowNodes = doc.getElementsByTagName("row");
     const rows = [];

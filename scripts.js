@@ -188,6 +188,23 @@ const GVLC_SCRIPTS = {
       "te": "ప్రియమైన కార్పెంటర్,\n\nGVLC యాప్‌లో మీ బ్యాంక్ వివరాలను సరిగ్గా అప్‌డేట్ చేయడానికి ఈ దశలను అనుసరించండి:\n1. Godrej Vishesh Labh యాప్ తెరవండి.\n2. Menu (☰) → My Profile → Bank Details కి వెళ్ళండి.\n3. పాస్‌బుక్ మొదటి పేజీలో ఉన్నట్లే Account Holder Name సరిగ్గా నమోదు చేయండి.\n4. సరైన Account Number, పూర్తి Bank Name మరియు IFSC Code నమోదు చేయండి.\n5. పాస్‌బుక్ మొదటి పేజీ లేదా క్యాన్సిల్ చెక్ స్పష్టమైన ఫోటో అప్‌లోడ్ చేసి Submit నొక్కండి.\n\nధన్యవాదాలు!"
     }
   },
+  "bank_rejection_request": {
+    "shortcut": "/bankreq",
+    "title": "Bank Account Rejection Request (Change Bank)",
+    "category": "Daily Standard (Excel)",
+    "keywordsHint": "Reject old bank / update new bank account",
+    "groupTemplate": "Kindly reject the bank details of [ID_TAG] because the carpenter is not using his old bank account and wants to update his new bank account details.",
+    "needsGroupEscalation": true,
+    "bodies": {
+      "hi": "प्रिय कारपेंटर,\n\nआपकी बैंक खाता रिजेक्शन की रिक्वेस्ट मैंने कंपनी में शेयर कर दी है। कंपनी जल्द ही आपका पुराना बैंक खाता रिजेक्ट कर देगी। उसके बाद आप एप्लीकेशन में अपने नए बैंक खाते की जानकारी भर सकते हैं।\n\nधन्यवाद।",
+      "en": "Dear Carpenter,\n\nI have shared your bank account rejection request with the company. Once the company rejects your existing bank account details, you will be able to enter your new bank account details in the GVLC app.\n\nThank you.",
+      "bn": "প্রিয় কার্পেন্টার,\n\nআপনার পুরনো ব্যাংক অ্যাকাউন্ট বাতিল (Reject) করার অনুরোধ আমি কোম্পানিতে পাঠিয়েছি। কোম্পানি শীঘ্রই আপনার পুরনো ব্যাংক তথ্য বাতিল করে দেবে। এরপর আপনি অ্যাপে আপনার নতুন ব্যাংক অ্যাকাউন্টের বিবরণ যোগ করতে পারবেন।\n\nধন্যবাদ।",
+      "bho": "प्रिय कारपेंटर जी,\n\nराउर पुरान बैंक खाता रिजेक्ट करे के रिक्वेस्ट हम कंपनी में भेज देले बानी। कंपनी जल्दीए राउर पुरान बैंक खाता रिजेक्ट कर दी। एकरा बाद रउआ एप्लीकेशन में आपन नया बैंक खाता के जानकारी भर सकेनी।\n\nधन्यवाद।",
+      "kn": "ಪ್ರಿಯ ಕಾರ್ಪೆಂಟರ್,\n\nನಿಮ್ಮ ಹಳೆಯ ಬ್ಯಾಂಕ್ ಖಾತೆಯನ್ನು ತಿರಸ್ಕರಿಸುವ (Reject) ವಿನಂತಿಯನ್ನು ನಾನು ಕಂಪನಿಗೆ ಕಳುಹಿಸಿದ್ದೇನೆ. ಕಂಪನಿಯು ಶೀಘ್ರದಲ್ಲೇ ನಿಮ್ಮ ಹಳೆಯ ಬ್ಯಾಂಕ್ ವಿವರಗಳನ್ನು ತಿರಸ್ಕರಿಸುತ್ತದೆ. ನಂತರ ನೀವು ಆ್ಯಪ್‌ನಲ್ಲಿ ನಿಮ್ಮ ಹೊಸ ಬ್ಯಾಂಕ್ ಖಾತೆಯ ವಿವರಗಳನ್ನು ನಮೂದಿಸಬಹುದು.\n\nಧನ್ಯವಾದಗಳು.",
+      "ta": "அன்புள்ள தச்சர்,\n\nஉங்கள் பழைய வங்கி கணக்கை நிராகரிப்பதற்கான (Reject) கோரிக்கையை நிறுவனத்திற்கு அனுப்பியுள்ளேன். நிறுவனம் விரைவில் உங்கள் பழைய வங்கி விவரங்களை நீக்கிவிடும். அதன் பிறகு நீங்கள் செயலியில் புதிய வங்கி கணக்கு விவரங்களைப் பதிவு செய்யலாம்.\n\nநன்றி.",
+      "te": "ప్రియమైన కార్పెంటర్,\n\nమీ పాత బ్యాంక్ ఖాతాను రిజెక్ట్ చేయాలన్న అభ్యర్థనను నేను కంపెనీకి పంపాను. కంపెనీ త్వరలోనే మీ పాత బ్యాంక్ వివరాలను రిజెక్ట్ చేస్తుంది. ఆ తర్వాత మీరు యాప్‌లో మీ కొత్త బ్యాంక్ ఖాతా వివరాలను నమోదు చేయవచ్చు.\n\nధన్యవాదాలు."
+    }
+  },
   "bank_below_5000": {
     "shortcut": "/low5000",
     "title": "Bank Verification Condition (Min 5,000 Points)",
@@ -356,6 +373,23 @@ const GVLC_SCRIPTS = {
       "kn": "ಪ್ರಿಯ ಕಾರ್ಪೆಂಟರ್,\n'QR already scanned' ಎಂದರೆ ಇದರ ಪಾಯಿಂಟ್‌ಗಳು ಈಗಾಗಲೇ ಜಮೆಯಾಗಿವೆ. ನೀವು ಮೊದಲು ಸ್ಕ್ಯಾನ್ ಮಾಡಿಲ್ಲದಿದ್ದರೆ QR ಫೋಟೋ ಮತ್ತು GVLC ID ಕಳುಹಿಸಿ.\nಧನ್ಯವಾದಗಳು.",
       "ta": "அன்புள்ள தச்சர்,\n'QR already scanned' என்றால் இதன் புள்ளிகள் ஏற்கனவே வரவு வைக்கப்பட்டுவிட்டன. நீங்கள் இதற்கு முன் ஸ்கேன் செய்யவில்லை என்றால் QR புகைப்படம் மற்றும் GVLC ID அனுப்பவும்.\nநன்றி.",
       "te": "ప్రియమైన కార్పెంటర్,\n'QR already scanned' అంటే దీని పాయింట్లు ముందే జమ అయ్యాయి. మీరు ముందు స్కాన్ చేయకపోతే QR ఫోటో మరియు GVLC ID పంపండి.\nధన్యవాదాలు."
+    }
+  },
+  "app_permission": {
+    "shortcut": "/permission",
+    "title": "App Permission Not Granted (Camera & Location)",
+    "category": "General & Scanning",
+    "keywordsHint": "Permission Not Granted / Phone changed / Reinstall",
+    "groupTemplate": "",
+    "needsGroupEscalation": false,
+    "bodies": {
+      "hi": "प्रिय कारपेंटर,\n\nआपके Godrej GVLC ऐप में लोकेशन (Location) और कैमरा (Camera) की परमिशन चालू नहीं है, जिस वजह से 'Permission Not Granted' एरर आ रहा है। इसे ठीक करने के लिए नीचे दिए गए आसान स्टेप्स फॉलो करें:\n\n1. सबसे पहले अपने फोन से *GVLC ऐप को डिलीट (Uninstall)* कर दें।\n2. अब Play Store से *GVLC ऐप को दोबारा डाउनलोड (Install)* करें।\n3. ऐप खोलते ही आपसे *लोकेशन (Location) की परमिशन* मांगी जाएगी — स्क्रीन पर दिखने वाले 3 विकल्पों में से *सबसे ऊपर वाला पहला विकल्प (\"ऐप का इस्तेमाल करते समय इजाज़त दें\" / \"While using the app\")* चुनें।\n4. इसके बाद अपने रजिस्टर्ड मोबाइल नंबर से लॉगिन करें और *Scan & Upload QR Code* पर क्लिक करें।\n5. अब आपसे *कैमरा (Camera) की परमिशन* मांगी जाएगी — फिर से *सबसे ऊपर वाला पहला विकल्प (\"ऐप का इस्तेमाल करते समय इजाज़त दें\" / \"While using the app\")* चुनें।\n\n✅ दोनों परमिशन देने के बाद आपका कैमरा और QR स्कैनर सही तरीके से काम करने लगेगा।\n\nधन्यवाद।",
+      "en": "Dear Carpenter,\n\nLocation and Camera permissions are not enabled for your Godrej GVLC app, which is why you are seeing the 'Permission Not Granted' error. Please follow these simple steps to fix it:\n\n1. First, *uninstall (delete) the GVLC app* from your phone.\n2. Reinstall the *GVLC app* fresh from the Play Store.\n3. As soon as you open the app, it will ask for *Location permission* — from the 3 options shown, select the *very first (top) option (\"While using the app\")*.\n4. Log in with your registered mobile number and tap *Scan & Upload QR Code*.\n5. The app will now ask for *Camera permission* — again, select the *very first (top) option (\"While using the app\")*.\n\n✅ Once both permissions are granted, your camera and QR scanner will work properly.\n\nThank you.",
+      "bn": "প্রিয় কার্পেন্টার,\n\nআপনার Godrej GVLC অ্যাপে লোকেশন (Location) এবং ক্যামেরা (Camera) পারমিশন চালু না থাকায় 'Permission Not Granted' এরর দেখাচ্ছে। এটি ঠিক করতে নিচের সহজ ধাপগুলি অনুসরণ করুন:\n\n1. প্রথমে আপনার ফোন থেকে *GVLC অ্যাপটি আনইনস্টল (Delete)* করুন।\n2. এরপর Play Store থেকে *GVLC অ্যাপটি আবার ইনস্টল* করুন।\n3. অ্যাপটি খোলার সাথে সাথেই *লোকেশন (Location) পারমিশন* চাইবে — স্ক্রিনে দেখানো ৩টি অপশনের মধ্যে *সবচেয়ে উপরের প্রথম অপশনটি (\"While using the app\")* সিলেক্ট করুন।\n4. আপনার রেজিস্টার্ড মোবাইল নম্বর দিয়ে লগইন করুন এবং *Scan & Upload QR Code*-এ ক্লিক করুন।\n5. এবার *ক্যামেরা (Camera) পারমিশন* চাইবে — আবারও *সবচেয়ে উপরের প্রথম অপশনটি (\"While using the app\")* সিলেক্ট করুন।\n\n✅ দুটি পারমিশন দেওয়ার পর আপনার ক্যামেরা ও QR স্ক্যানার সঠিকভাবে কাজ করবে।\n\nধন্যবাদ।",
+      "bho": "प्रिय कारपेंटर जी,\n\nराउर Godrej GVLC ऐप में लोकेशन (Location) आ कैमरा (Camera) के परमिशन चालू नइखे, एही से 'Permission Not Granted' एरर आवत बा। एकरा के ठीक करे खातिर ई आसान स्टेप फॉलो करीं:\n\n1. सबसे पहिले अपना फोन से *GVLC ऐप के डिलीट (Uninstall)* कर दीं।\n2. अब Play Store से *GVLC ऐप दोबारा डाउनलोड (Install)* करीं।\n3. ऐप खोलते ही *लोकेशन (Location) के परमिशन* मांगी — स्क्रीन पर देखाई देवे वाला 3 ऑप्शन में से *सबसे ऊपर वाला पहिला ऑप्शन (\"While using the app\")* चुनीं।\n4. अब अपना रजिस्टर्ड मोबाइल नंबर से लॉगिन करीं आ *Scan & Upload QR Code* पर क्लिक करीं।\n5. अब *कैमरा (Camera) के परमिशन* मांगी — फिर से *सबसे ऊपर वाला पहिला ऑप्शन (\"While using the app\")* चुनीं।\n\n✅ दूनों परमिशन देला के बाद राउर कैमरा आ QR स्कैनर सही से काम करे लागी।\n\nधन्यवाद।",
+      "kn": "ಪ್ರಿಯ ಕಾರ್ಪೆಂಟರ್,\n\nನಿಮ್ಮ Godrej GVLC ಆ್ಯಪ್‌ನಲ್ಲಿ ಲೊಕೇಶನ್ (Location) ಮತ್ತು ಕ್ಯಾಮೆರಾ (Camera) ಅನುಮತಿ (Permission) ಆನ್ ಆಗಿಲ್ಲದ ಕಾರಣ 'Permission Not Granted' ದೋಷ ಬರುತ್ತಿದೆ. ಇದನ್ನು ಸರಿಪಡಿಸಲು ಈ ಸುಲಭ ಹಂತಗಳನ್ನು ಅನುಸರಿಸಿ:\n\n1. ಮೊದಲು ನಿಮ್ಮ ಫೋನ್‌ನಿಂದ *GVLC ಆ್ಯಪ್ ಅನ್ನು ಅನ್‌ಇನ್‌ಸ್ಟಾಲ್ (Delete)* ಮಾಡಿ.\n2. ನಂತರ Play Store ನಿಂದ *GVLC ಆ್ಯಪ್ ಅನ್ನು ಮತ್ತೊಮ್ಮೆ ಇನ್‌ಸ್ಟಾಲ್* ಮಾಡಿ.\n3. ಆ್ಯಪ್ ತೆರೆದ ತಕ್ಷಣ *ಲೊಕೇಶನ್ (Location) ಅನುಮತಿ* ಕೇಳುತ್ತದೆ — ಕಾಣಿಸುವ 3 ಆಯ್ಕೆಗಳಲ್ಲಿ *ಮೊದಲನೆಯ (ಮೇಲಿನ) ಆಯ್ಕೆಯನ್ನು (\"While using the app\")* ಆರಿಸಿ.\n4. ನಿಮ್ಮ ನೋಂದಾಯಿತ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯಿಂದ ಲಾಗಿನ್ ಆಗಿ *Scan & Upload QR Code* ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿ.\n5. ಈಗ *ಕ್ಯಾಮೆರಾ (Camera) ಅನುಮತಿ* ಕೇಳುತ್ತದೆ — ಮತ್ತೊಮ್ಮೆ *ಮೊದಲನೆಯ (ಮೇಲಿನ) ಆಯ್ಕೆಯನ್ನು (\"While using the app\")* ಆರಿಸಿ.\n\n✅ ಎರಡೂ ಅನುಮತಿಗಳನ್ನು ನೀಡಿದ ನಂತರ ನಿಮ್ಮ ಕ್ಯಾಮೆರಾ ಮತ್ತು QR ಸ್ಕ್ಯಾನರ್ ಸರಿಯಾಗಿ ಕೆಲಸ ಮಾಡುತ್ತದೆ.\n\nಧನ್ಯವಾದಗಳು.",
+      "ta": "அன்புள்ள தச்சர்,\n\nஉங்கள் Godrej GVLC செயலியில் இருப்பிடம் (Location) மற்றும் கேமரா (Camera) அனுமதி வழங்கப்படாததால் 'Permission Not Granted' பிழை வருகிறது. இதைச் சரிசெய்ய கீழே உள்ள எளிய படிகளைப் பின்பற்றவும்:\n\n1. முதலில் உங்கள் போனில் இருந்து *GVLC செயலியை நீக்கவும் (Uninstall)*.\n2. பின்னர் Play Store-இல் இருந்து *GVLC செயலியை மீண்டும் பதிவிறக்கம் (Install)* செய்யவும்.\n3. செயலியைத் திறந்தவுடன் *இருப்பிட (Location) அனுமதி* கேட்கும் — திரையில் தோன்றும் 3 விருப்பங்களில் *முதல் (மேலே உள்ள) விருப்பத்தை (\"While using the app\")* தேர்ந்தெடுக்கவும்.\n4. பதிவுசெய்த மொபைல் எண்ணுடன் உள்நுழைந்து *Scan & Upload QR Code* என்பதைக் கிளிக் செய்யவும்.\n5. இப்போது *கேமரா (Camera) அனுமதி* கேட்கும் — மீண்டும் *முதல் (மேலே உள்ள) விருப்பத்தை (\"While using the app\")* தேர்ந்தெடுக்கவும்.\n\n✅ இரண்டு அனுமதிகளையும் வழங்கிய பிறகு உங்கள் கேமரா மற்றும் QR ஸ்கேனர் சரியாக வேலை செய்யும்.\n\nநன்றி.",
+      "te": "ప్రియమైన కార్పెంటర్,\n\nమీ Godrej GVLC యాప్‌లో లొకేషన్ (Location) మరియు కెమెరా (Camera) పర్మిషన్ ఆన్ చేయకపోవడం వల్ల 'Permission Not Granted' ఎర్రర్ వస్తోంది. దీనిని సరిచేయడానికి ఈ సులభమైన దశలను అనుసరించండి:\n\n1. ముందుగా మీ ఫోన్ నుండి *GVLC యాప్‌ను డిలీట్ (Uninstall)* చేయండి.\n2. ఇప్పుడు Play Store నుండి *GVLC యాప్‌ను మళ్ళీ ఇన్‌స్టాల్* చేయండి.\n3. యాప్ ఓపెన్ చేయగానే *లొకేషన్ (Location) పర్మిషన్* అడుగుతుంది — స్క్రీన్‌పై కనిపించే 3 ఆప్షన్లలో *మొదటి (పై) ఆప్షన్ (\"While using the app\")* ఎంచుకోండి.\n4. మీ రిజిస్టర్డ్ మొబైల్ నంబర్‌తో లాగిన్ అయి *Scan & Upload QR Code* పై క్లిక్ చేయండి.\n5. ఇప్పుడు *కెమెరా (Camera) పర్మిషన్* అడుగుతుంది — మళ్ళీ *మొదటి (పై) ఆప్షన్ (\"While using the app\")* ఎంచుకోండి.\n\n✅ రెండు పర్మిషన్లు ఇచ్చిన తర్వాత మీ కెమెరా మరియు QR స్కానర్ సరిగ్గా పనిచేస్తాయి.\n\nధన్యవాదాలు."
     }
   },
   "otp": {
@@ -598,6 +632,7 @@ const QUICK_GROUP_TEMPLATES = [
   { label: "Resubmit KYC", template: "The carpenter has resubmitted the Aadhaar details - Kindly clear KYC - [ID_OR_MOBILE]" },
   { label: "CC", template: "Kindly clear the CC Verification - [ID_TAG]" },
   { label: "Bank", template: "Kindly verify the Bank Details - [ID_TAG]" },
+  { label: "Reject Bank", template: "Kindly reject the bank details of [ID_TAG] because the carpenter is not using his old bank account and wants to update his new bank account details." },
   { label: "Penny Drop", template: "The carpenter has given the penny drop confirmation - [ID_TAG]" },
   { label: "Clear", template: "" }
 ];

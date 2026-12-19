@@ -1,4 +1,4 @@
-// GVLC Field Intelligence Engine v8.4 Unified Mobile & Desktop PWA — 100% Offline, Zero External CDNs/APIs
+// GVLC Field Intelligence Engine v11.2 Unified Mobile & Desktop PWA — 100% Offline, Zero External CDNs/APIs
 // Features: Query & Script Library, Promotions & NPI Launch (Photo/PDF + DSR Targeting + 50/Day Safe-Send),
 // Point Expiry, e-KYC Priority Filter & Sorter, CCRP/GVLC Meets, Interactive GPS Locator Map & Multi-Segment Filters.
 
@@ -493,7 +493,7 @@ function applyBrandFooter() {
   if (brandProfile.cityBadge && brandProfile.cityBadge.trim()) {
     parts.push(brandProfile.cityBadge.trim());
   }
-  parts.push("GVLC Field Intelligence Engine v8.4");
+  parts.push("GVLC Field Intelligence Engine v11.2");
   footerBrandText.textContent = parts.join(" • ");
 }
 
@@ -687,14 +687,14 @@ pwaInstallBtn.addEventListener("click", async () => {
   const choice = await deferredInstallPrompt.userChoice;
   if (choice && choice.outcome === "accepted") {
     pwaInstallBtn.classList.add("hidden");
-    showToast("Installing GVLC Field Intelligence Engine v8.4...");
+    showToast("Installing GVLC Field Intelligence Engine v11.2...");
   }
   deferredInstallPrompt = null;
 });
 
 window.addEventListener("appinstalled", () => {
   pwaInstallBtn.classList.add("hidden");
-  showToast("GVLC Field Intelligence Engine v8.4 installed!");
+  showToast("GVLC Field Intelligence Engine v11.2 installed!");
 });
 
 // ==================== 7-LANGUAGE SWITCHER ====================
@@ -717,6 +717,7 @@ function setReplyLanguage(lang, save = true) {
   if (save) AppStore.set("replyLanguage", replyLanguage);
 
   renderActiveQueryReply();
+  renderAdditionalScenarios();
   if (!pointExpiryTemplate) {
     expiryTplInput.value = getEffectiveExpiryTemplate();
   }
@@ -839,6 +840,7 @@ async function initUI() {
   const savedExpiry = await MasterDB.getPointExpiryList();
   if (savedExpiry && Array.isArray(savedExpiry.items) && savedExpiry.items.length) {
     pointExpiryItems = savedExpiry.items;
+    await enrichExpiryItemsFromMaster(true);
     expiryStatusBox.textContent = `✅ ${pointExpiryItems.length} accounts loaded (${savedExpiry.fileName} • ${savedExpiry.updatedAt})`;
     expirySearchWrap.classList.remove("hidden");
     renderExpiryQueue("");
@@ -878,9 +880,26 @@ async function initUI() {
   window.onV7DataReloaded = async () => {
     visitHistoryCache = await MasterDB.getAllVisitsMap();
     await refreshMasterStatusUI();
-    if (typeof V7Intelligence !== "undefined" && V7Intelligence.renderSyncHubStatus) await V7Intelligence.renderSyncHubStatus();
     await loadEkycFromMasterDB();
     await loadLocatorDataFromDB();
+
+    const freshPenny = await MasterDB.getPennyDropList();
+    if (freshPenny && Array.isArray(freshPenny.items) && freshPenny.items.length) {
+      pennyDropItems = freshPenny.items;
+      pennyStatusBox.textContent = `✅ ${pennyDropItems.length} pending accounts loaded (${freshPenny.fileName} • ${freshPenny.updatedAt})`;
+      pennySearchWrap.classList.remove("hidden");
+      renderPennyQueue(pennySearchInput.value);
+    }
+
+    const freshExpiry = await MasterDB.getPointExpiryList();
+    if (freshExpiry && Array.isArray(freshExpiry.items) && freshExpiry.items.length) {
+      pointExpiryItems = freshExpiry.items;
+      await enrichExpiryItemsFromMaster(true);
+      expiryStatusBox.textContent = `✅ ${pointExpiryItems.length} accounts loaded (${freshExpiry.fileName} • ${freshExpiry.updatedAt})`;
+      expirySearchWrap.classList.remove("hidden");
+      renderExpiryQueue(expirySearchInput.value);
+    }
+
     await refreshPromoNpiDsrOptions();
     EngagementModule.refreshCityDropdown(locatorRecords);
     if (activeMemberRecord) renderQueryV7Panels(activeMemberRecord);
@@ -971,6 +990,7 @@ function mountSharedQuickAddBars() {
         name: m.name || "",
         gvlcId: m.gvlcId || "",
         mobile: m.mobile || "",
+        memberType: m.memberType || "",
         currentPoints: "",
         expiringPoints: m.expiringPoints || ""
       }));
@@ -1081,6 +1101,7 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.add("active");
     const targetTab = btn.dataset.tab;
     document.getElementById(`tab-${targetTab}`).classList.remove("hidden");
+    if (targetTab === "kam" && typeof GVLCKamModule !== "undefined") GVLCKamModule.openTab();
     updateRouteStickyBar();
     window.scrollTo({ top: 0, behavior: "instant" });
   });
@@ -1262,7 +1283,7 @@ confirmMasterImportBtn.addEventListener("click", async () => {
     const records = [];
     for (const row of pendingMasterParsed.rows) {
       const mobile = XLSXParser.normalizePhone(row[colMob]);
-      if (!mobile || mobile.length < 10) continue;
+      /* MasterDB quarantines incomplete and shared phones. */
 
       const rawEnroll = colEnroll ? row[colEnroll] : "";
       const enrollMs = XLSXParser.parseDateMs(rawEnroll);
@@ -1302,6 +1323,7 @@ confirmMasterImportBtn.addEventListener("click", async () => {
     pendingMasterParsed = null;
     await refreshMasterStatusUI();
     await loadEkycFromMasterDB();
+    if (pointExpiryItems.length) { await enrichExpiryItemsFromMaster(true); renderExpiryQueue(expirySearchInput.value); }
     if (locatorRecords.length) {
       const lookup = await MasterDB.getAllMembersLookup();
       locatorRecords = GVLCLocator.enrichMemberTypes(locatorRecords, lookup);
@@ -1445,6 +1467,7 @@ function updateGroupBoxOnly() {
 
 function clearReplyBoxesForSelection() {
   currentSelectedScriptKey = "";
+  document.querySelectorAll(".scenario-btn").forEach(b => {b.classList.remove("active");b.setAttribute("aria-pressed","false");});
   scriptOverrideSelect.value = "";
   shortcutTag.textContent = "";
   carpenterReplyBox.value = "";
@@ -1460,12 +1483,17 @@ function applyScriptToBoxes(scriptKey) {
     return;
   }
   currentSelectedScriptKey = scriptKey;
+  document.querySelectorAll(".scenario-btn").forEach(b => {
+    const selected = b.dataset.scenario === scriptKey || (b.dataset.scenario === "account_verification" && ["cc_verification","bde_verification","cc_and_bde_verification"].includes(scriptKey));
+    b.classList.toggle("active", selected);
+    b.setAttribute("aria-pressed", String(selected));
+  });
   scriptOverrideSelect.value = scriptKey;
   shortcutTag.textContent = script.shortcut;
   renderActiveQueryReply();
   activeGroupTemplateOverride = null;
   updateGroupBoxOnly();
-  if (scriptKey === "bde_verification" || scriptKey === "personal_meet") {
+  if (!script.needsGroupEscalation || !script.groupTemplate) {
     activeGroupTemplateOverride = "";
     groupReplyBox.value = "";
   }
@@ -1483,6 +1511,7 @@ clearQueryBtn.addEventListener("click", () => {
   updateQueryCallButton();
   document.querySelectorAll(".scenario-btn").forEach((b) => b.classList.remove("active"));
   clearReplyBoxesForSelection();
+  scenarioSearch.value=""; renderAdditionalScenarios();
   showToast("Query cleared");
 });
 
@@ -1569,21 +1598,55 @@ async function handleAccountVerificationAutoRouting() {
   }
 }
 
-document.querySelectorAll(".scenario-btn").forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    document.querySelectorAll(".scenario-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    const sc = btn.dataset.scenario;
-    if (sc === "account_verification") {
-      await handleAccountVerificationAutoRouting();
-      return;
+// Render the missing library scenarios from the canonical scripts, not copied reply text.
+const scenarioGroups = [
+  ["🪪 KYC & account", ["kyc_steps","kyc_rejected","resubmit_kyc","new_account"]],
+  ["🏦 Bank & penny drop", ["bank_below_5000","penny_drop_followup","penny_drop_condition","penny_drop_info_full"]],
+  ["📷 Scan & login", ["nopoints","qrused","otp","ask_screenshot"]],
+  ["🎁 Rewards & redemption", ["redemption_scheme","amazon_use","nosms"]],
+  ["🔐 Manual CC/BDE replies — confirm status first", ["cc_verification","bde_verification","cc_and_bde_verification"]]
+];
+const extraScenarios = document.getElementById("additionalQueryScenarios");
+const scenarioSearch = document.getElementById("queryScenarioSearch");
+function renderAdditionalScenarios() {
+  const q = scenarioSearch.value.trim().toLowerCase();
+  extraScenarios.replaceChildren();
+  const existing = new Set(Array.from(document.querySelectorAll(".scenario-grid .scenario-btn")).map(b=>b.dataset.scenario));
+  const grouped = new Set(scenarioGroups.flatMap(g=>g[1]));
+  const groups = [...scenarioGroups, ["Other library scripts", Object.keys(GVLC_SCRIPTS).filter(k=>!existing.has(k)&&!grouped.has(k))]];
+  let count = 0;
+  for (const [title, keys] of groups) {
+    const grid = document.createElement("div"); grid.className = "scenario-grid";
+    for (const key of keys) {
+      const item = GVLC_SCRIPTS[key]; if (!item || existing.has(key)) continue;
+      const text = [item.title,item.shortcut,item.keywordsHint,item.category,item.bodies[replyLanguage],title].join(" ").toLowerCase();
+      if(q&&!text.includes(q)) continue;
+      const button = document.createElement("button"); button.type="button";button.className="scenario-btn";button.dataset.scenario=key;
+      const selected = currentSelectedScriptKey===key;button.classList.toggle("active",selected);button.setAttribute("aria-pressed",String(selected));
+      const strong=document.createElement("strong");strong.textContent=item.title;
+      const hint=document.createElement("span");hint.textContent=item.shortcut+" · "+(item.keywordsHint||item.category);
+      button.append(strong,hint);grid.append(button);count++;
     }
-    verificationSplitBanner.classList.add("hidden");
-    applyScriptToBoxes(sc);
-    const scriptObj = GVLC_SCRIPTS[sc];
-    aiSummaryBox.classList.remove("hidden");
-    aiSummaryBox.innerHTML = `<strong>Selected:</strong> ${escapeHtml(scriptObj ? scriptObj.title : sc)} (${escapeHtml(getLangLabel(replyLanguage))})`;
-  });
+    if(grid.childElementCount){const label=document.createElement("div");label.className="small-label";label.style.margin="9px 0 5px";label.textContent=title;extraScenarios.append(label,grid);}
+  }
+  if(!count){const note=document.createElement("p");note.className="muted-note";note.textContent="No matching additional scenario.";extraScenarios.append(note);}
+}
+scenarioSearch.addEventListener("input", renderAdditionalScenarios);
+renderAdditionalScenarios();
+document.querySelector(".scenario-picker").addEventListener("click", async (event) => {
+  const btn=event.target.closest(".scenario-btn"); if(!btn)return;
+  const sc=btn.dataset.scenario;
+  aiSummaryBox.classList.add("hidden");
+  if (sc === "account_verification") {
+    document.querySelectorAll(".scenario-btn").forEach(b=>{b.classList.toggle("active",b===btn);b.setAttribute("aria-pressed",String(b===btn));});
+    await handleAccountVerificationAutoRouting();
+    return;
+  }
+  verificationSplitBanner.classList.add("hidden");
+  applyScriptToBoxes(sc);
+  const scriptObj=GVLC_SCRIPTS[sc];
+  aiSummaryBox.classList.remove("hidden");
+  aiSummaryBox.innerHTML=`<strong>Selected:</strong> ${escapeHtml(scriptObj ? scriptObj.title : sc)} (${escapeHtml(getLangLabel(replyLanguage))})`;
 });
 
 chooseCCBtn.addEventListener("click", () => { applyScriptToBoxes("cc_verification"); showToast("CC Verification selected"); });
@@ -1804,8 +1867,10 @@ async function buildTargetedAudienceFromDsr({ segmentsSet, tiersSet, city, topNV
       const hit = (p.membershipId && masterLookup.byId.get(p.membershipId.toUpperCase())) ||
                   (p.mobile && masterLookup.byMobile.get(p.mobile));
       let nearestDist = Infinity;
+      const relevant = x=>!segmentsSet.size||segmentsSet.has(x);
       if (useGpsRadius && p.groupedPins) {
         for (let j = 0; j < p.groupedPins.length; j++) {
+          if(segmentsSet.size&&!Object.keys(p.groupedPins[j].segments||{}).some(relevant))continue;
           const d = GVLCLocator.haversineKm(originLat, originLng, p.groupedPins[j].lat, p.groupedPins[j].lng);
           if (d < nearestDist) nearestDist = d;
         }
@@ -1817,6 +1882,7 @@ async function buildTargetedAudienceFromDsr({ segmentsSet, tiersSet, city, topNV
         memberType: p.memberType || hit?.memberType || "",
         city: p.city || hit?.city || p.branchName || "",
         totalMrp: p.totalSellingPrice || 0,
+        relevantMrp: segmentsSet.size?(p.segmentBreakdown||[]).filter(x=>relevant(x.segment)).reduce((n,x)=>n+(Number(x.mrp)||0),0):(p.totalSellingPrice||0),
         segmentsArr: p.segmentsArr || [],
         tierNorm: GVLCLocator.classifyTierPool(p.memberType || hit?.memberType || "").norm,
         nearestDist,
@@ -1894,7 +1960,7 @@ async function buildTargetedAudienceFromDsr({ segmentsSet, tiersSet, city, topNV
   });
 
   // Highest Scanned MRP / Points first!
-  filtered.sort((a, b) => (b.totalMrp - a.totalMrp) || (a.nearestDist - b.nearestDist));
+  filtered.sort((a, b) => ((b.relevantMrp??b.totalMrp) - (a.relevantMrp??a.totalMrp)) || (a.nearestDist - b.nearestDist));
 
   if (topNVal !== "all") {
     const cap = Number(topNVal) || 50;
@@ -2434,6 +2500,51 @@ expiryDateInput.addEventListener("input", () => {
   if (pointExpiryItems.length) renderExpiryQueue(expirySearchInput.value);
 });
 
+function classifyExpiryTierBucket(rawTier) {
+  const t = String(rawTier || "").trim().toLowerCase();
+  if (t.includes("plat")) return "plat";
+  if (t.includes("gold")) return "gold";
+  if (t.includes("silv")) return "silv";
+  return "other";
+}
+
+async function enrichExpiryItemsFromMaster(persistIfUpdated = false) {
+  if (!Array.isArray(pointExpiryItems) || !pointExpiryItems.length) return 0;
+  const masterLookup = await MasterDB.getAllMembersLookup();
+  // Also build quick lookup from Scan Profiles as secondary fallback for Tier/Mobile
+  const scanById = new Map();
+  const scanByMob = new Map();
+  if (Array.isArray(locatorRecords)) {
+    for (let i = 0; i < locatorRecords.length; i++) {
+      const sp = locatorRecords[i];
+      if (sp.membershipId) scanById.set(String(sp.membershipId).trim().toUpperCase(), sp);
+      if (sp.mobile) scanByMob.set(XLSXParser.normalizePhone(sp.mobile), sp);
+    }
+  }
+  let enrichedCount = 0;
+  for (let i = 0; i < pointExpiryItems.length; i++) {
+    const it = pointExpiryItems[i];
+    const gid = String(it.gvlcId || "").trim().toUpperCase();
+    const mob = XLSXParser.normalizePhone(it.mobile || "");
+    const hit = (gid && masterLookup.byId.get(gid)) || (mob && masterLookup.byMobile.get(mob)) || null;
+    const spHit = (gid && scanById.get(gid)) || (mob && scanByMob.get(mob)) || null;
+    const resolvedTier = (hit && hit.memberType) || (spHit && spHit.memberType && spHit.memberType !== "NA" ? spHit.memberType : "") || it.memberType || it.tier || "";
+    const resolvedMob = it.mobile || (hit && hit.mobile) || (spHit && spHit.mobile) || "";
+    const resolvedName = it.name || (hit && hit.name) || (spHit && spHit.carpenterName) || "";
+    if (resolvedTier && resolvedTier !== it.memberType) {
+      it.memberType = resolvedTier;
+      enrichedCount++;
+    }
+    if (resolvedMob && resolvedMob !== it.mobile) it.mobile = resolvedMob;
+    if (resolvedName && resolvedName !== it.name) it.name = resolvedName;
+  }
+  if (persistIfUpdated && enrichedCount > 0) {
+    const meta = await MasterDB.getPointExpiryList();
+    await MasterDB.savePointExpiryList(pointExpiryItems, (meta && meta.fileName) || "Point Expiry List");
+  }
+  return enrichedCount;
+}
+
 expiryFileInput.addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -2445,25 +2556,29 @@ expiryFileInput.addEventListener("change", async (e) => {
     const masterLookup = await MasterDB.getAllMembersLookup();
     const items = [];
     let matchedMobileCount = 0;
+    let matchedTierCount = 0;
     for (const row of parsed.rows) {
       const gvlcId = col.gvlcId ? String(row[col.gvlcId] || "").trim() : "";
       const name = col.name ? String(row[col.name] || "").trim() : "";
       let mobile = col.mobile ? XLSXParser.normalizePhone(row[col.mobile]) : "";
+      let memberType = col.memberType ? String(row[col.memberType] || "").trim() : "";
       const currentPoints = col.currentPoints ? String(row[col.currentPoints] || "").trim() : "";
       const expiringPoints = col.expiringPoints ? String(row[col.expiringPoints] || "").trim() : "";
-      if (!mobile && gvlcId) {
-        const hit = masterLookup.byId.get(gvlcId.toUpperCase());
-        if (hit && hit.mobile) { mobile = hit.mobile; matchedMobileCount++; }
+      const hit = (gvlcId && masterLookup.byId.get(gvlcId.toUpperCase())) || (mobile && masterLookup.byMobile.get(mobile)) || null;
+      if (hit) {
+        if (!mobile && hit.mobile) { mobile = hit.mobile; matchedMobileCount++; }
+        if (!memberType && hit.memberType) { memberType = hit.memberType; matchedTierCount++; }
       }
       if (!gvlcId && !name && !mobile) continue;
-      items.push({ name, gvlcId, mobile, currentPoints, expiringPoints });
+      items.push({ name, gvlcId, mobile, memberType, currentPoints, expiringPoints });
     }
     pointExpiryItems = items;
-    await MasterDB.savePointExpiryList(items, file.name);
-    expiryStatusBox.textContent = `✅ ${items.length} accounts loaded (${matchedMobileCount} mobiles auto-matched)`;
+    await enrichExpiryItemsFromMaster(false);
+    await MasterDB.savePointExpiryList(pointExpiryItems, file.name);
+    expiryStatusBox.textContent = `✅ ${pointExpiryItems.length} accounts loaded (${matchedMobileCount} mobiles & ${matchedTierCount} tiers auto-matched from DSR)`;
     expirySearchWrap.classList.remove("hidden");
     renderExpiryQueue("");
-    showToast(`Loaded ${items.length} Point Expiry accounts!`);
+    showToast(`Loaded ${pointExpiryItems.length} Point Expiry accounts!`);
   } catch (err) {
     expiryStatusBox.textContent = `❌ Error: ${err.message}`;
   }
@@ -2488,16 +2603,28 @@ function renderExpiryQueue(filterText) {
 
   const parseNum = (v) => Number(String(v || "0").replace(/[^0-9.]/g, "")) || 0;
 
+  // Live Tier Counters (matching current search / balance / sent filters)
+  const tierCounts = { plat: 0, gold: 0, silv: 0, other: 0 };
+  pointExpiryItems.forEach((item) => {
+    const b = classifyExpiryTierBucket(item.memberType || item.tier);
+    tierCounts[b]++;
+  });
+  const setCnt = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = `(${n})`; };
+  setCnt("v93ExpCntPlat", tierCounts.plat);
+  setCnt("v93ExpCntGold", tierCounts.gold);
+  setCnt("v93ExpCntSilv", tierCounts.silv);
+  setCnt("v93ExpCntOther", tierCounts.other);
+
   const filtered = pointExpiryItems.filter((item) => {
     const tk = item.gvlcId || item.mobile || item.name;
     const isSent = Boolean(sentTracker.expiry && sentTracker.expiry[tk]);
     if (f === "pending" && isSent) return false;
     if (f === "sent" && !isSent) return false;
     if (minBal > 0 && parseNum(item.currentPoints) < minBal) return false;
-    if (tierChks.length > 0 && tierChks.length < 4) {
-      const t = String(item.memberType || item.tier || "").toLowerCase();
-      const hit = tierChks.some((tc) => (tc === "other" ? (!t.includes("plat") && !t.includes("gold") && !t.includes("silv")) : t.includes(tc)));
-      if (!hit) return false;
+    if (tierChks.length === 0) return false;
+    if (tierChks.length < 4) {
+      const bucket = classifyExpiryTierBucket(item.memberType || item.tier);
+      if (!tierChks.includes(bucket)) return false;
     }
     if (!q) return true;
     return (
@@ -2536,7 +2663,7 @@ function renderExpiryQueue(filterText) {
       scope: "expiry",
       trackKey: tk,
       title: item.name || "GVLC Member",
-      subtitle: `${item.gvlcId || "No ID"} • ${item.mobile || "No Mobile"}${ptsMeta ? " • " + ptsMeta : ""}`,
+      subtitle: `${item.memberType ? item.memberType + " • " : ""}${item.gvlcId || "No ID"} • ${item.mobile || "No Mobile"}${ptsMeta ? " • " + ptsMeta : ""}`,
       mobile: item.mobile,
       message: msg,
       onStatusChange: () => renderExpiryQueue(expirySearchInput.value),
@@ -3086,6 +3213,7 @@ locatorFileInput.addEventListener("change", async (e) => {
       rawRowCount: agg.rawRowCount,
       fileName: file.name,
       latestScanDateMs: agg.latestScanDateMs,
+      dateFrom: agg.dateFrom, dateTo: agg.dateTo,
       atRiskCount: agg.atRiskCount,
       suspiciousCount: agg.suspiciousCount
     });

@@ -2174,7 +2174,8 @@ body.map-fs-open {
 /* V8.4.1 Fix: Prevent global input { width: 100% } from squishing town/district checkboxes */
 input[type="checkbox"].loc-town-chk,
 input[type="checkbox"].gvlc-town-chk,
-input[type="checkbox"].v8-dist-chk {
+input[type="checkbox"].v8-dist-chk,
+input[type="checkbox"].v8-exp-tier-chk {
   width: 16px !important;
   height: 16px !important;
   min-width: 16px !important;
@@ -2208,3 +2209,57 @@ input[type="checkbox"].v8-dist-chk {
   gap: 6px !important;
   padding: 2px 0 !important;
 }
+
+
+/* ==========================================
+   V9.4 SMART MULTI-FILE DRAG & DROP ZONE
+   ========================================== */
+.v94-dropzone {
+  border: 2px dashed #a81c74;
+  background: linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 100%);
+  border-radius: 11px;
+  padding: 13px 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+  margin-bottom: 8px;
+}
+.v94-dropzone.is-dragover {
+  background: #fce7f3;
+  border-color: #610040;
+  transform: scale(1.01);
+  box-shadow: 0 0 0 3px rgba(129, 0, 85, 0.16);
+}
+.v94-dropzone-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #6d0048;
+}
+.v94-dropzone-sub {
+  font-size: 11px;
+  color: #543848;
+  margin-top: 3px;
+}
+.v94-drop-log {
+  margin-top: 7px;
+  text-align: left;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 185px;
+  overflow-y: auto;
+}
+.v94-drop-row {
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #ead1e1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.v94-drop-row.ok { border-left: 3.5px solid #16a34a; }
+.v94-drop-row.warn { border-left: 3.5px solid #d97706; background: #fffbeb; }
+.v94-drop-row.err { border-left: 3.5px solid #dc2626; background: #fef2f2; }
